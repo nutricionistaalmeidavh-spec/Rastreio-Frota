@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import { setCookie } from 'hono/cookie';
 import { z } from 'zod';
-import { agora, auditar, corpo, Falha, id, opcional, semAcento, soAdmin, type Ctx } from '../base.ts';
+import { agora, auditar, corpo, Falha, id, lerConfig, opcional, semAcento, soAdmin, type Ctx } from '../base.ts';
 import { avancarBackup, gravarEstado, lerEstado, listarBackups, type EstadoBackup } from '../backup.ts';
 import { CHAVE_CENTRAL, enviarSinal, sinal, versaoAtual, type LigacaoCentral } from '../central.ts';
+import { relatorio } from '../relatorio.ts';
 import { aleatorio, sha256 } from '../seguranca.ts';
 import { COOKIE } from './acesso.ts';
 
@@ -20,26 +21,17 @@ const DOC_LIMPO = "replace(replace(replace(replace(replace(c.documento, ' ', '')
 
 export const entrega = new Hono<Ctx>()
   .get('/relatorio', soAdmin, async (c) => {
-    const [de, ate] = lerPeriodo(c.req.query()), db = c.env.DB, fim = "o.status = 'concluida' AND o.concluida_em >= ?1 AND o.concluida_em < ?2";
-    const minutos = 'AVG(CASE WHEN o.iniciada_em IS NOT NULL AND o.concluida_em > o.iniciada_em THEN (julianday(o.concluida_em) - julianday(o.iniciada_em)) * 1440 END)';
-    const atraso = 'SUM(CASE WHEN o.inicio_previsto IS NOT NULL AND o.iniciada_em IS NOT NULL AND julianday(o.iniciada_em) - julianday(o.inicio_previsto) > 15.0 / 1440 THEN 1 ELSE 0 END)';
-    const [g, r, t, d] = await db.batch<any>([
-      db.prepare(`SELECT (SELECT COUNT(*) FROM ordens o WHERE o.criado_em >= ?1 AND o.criado_em < ?2) criadas, (SELECT COUNT(DISTINCT h.ordem_id) FROM ordem_eventos h JOIN ordens o ON o.id = h.ordem_id WHERE h.para = 'cancelada' AND h.em >= ?1 AND h.em < ?2 AND o.status = 'cancelada') canceladas,
-        COUNT(*) concluidas, ${minutos} minutos, ${atraso} atrasadas, SUM(CASE WHEN o.inicio_previsto IS NOT NULL AND o.iniciada_em IS NOT NULL THEN 1 ELSE 0 END) comAgenda FROM ordens o WHERE ${fim}`).bind(de, ate),
-      db.prepare(`SELECT COALESCE(t.nome, e.nome, 'Sem responsável') nome, COUNT(*) concluidas, ${minutos} minutos, ${atraso} atrasadas FROM ordens o LEFT JOIN usuarios t ON t.id = o.tecnico_id LEFT JOIN equipes e ON e.id = o.equipe_id WHERE ${fim} GROUP BY o.tecnico_id, o.equipe_id ORDER BY concluidas DESC, nome`).bind(de, ate),
-      db.prepare(`SELECT o.tipo, COUNT(*) concluidas, ${minutos} minutos FROM ordens o WHERE ${fim} GROUP BY o.tipo ORDER BY concluidas DESC`).bind(de, ate),
-      db.prepare(`SELECT c.nome, COUNT(*) concluidas FROM ordens o JOIN clientes c ON c.id = o.cliente_id WHERE ${fim} GROUP BY o.cliente_id ORDER BY concluidas DESC, c.nome LIMIT 10`).bind(de, ate),
-    ]);
-    return c.json({ geral: g!.results[0], porResponsavel: r!.results, porTipo: t!.results, porCliente: d!.results });
+    const [de, ate] = lerPeriodo(c.req.query()), { config } = await lerConfig(c.env.DB);
+    return c.json(await relatorio(c.env.DB, de, ate, config.rastreio.fuso));
   })
   // Páginas pequenas em JSON: a planilha é montada no navegador e não pesa no Worker.
   .get('/exportar/ordens', soAdmin, semSuporte, async (c) => {
-    const [de, ate] = lerPeriodo(c.req.query()), depois = Number(c.req.query('depois')) || 0;
+    const [de, ate] = lerPeriodo(c.req.query()), [desde, num] = (c.req.query('depois') ?? '').split('|'), depois = desde && !Number.isNaN(Date.parse(desde)) ? desde : '';
     const r = await c.env.DB.prepare(`SELECT o.numero, o.tipo, o.prioridade, o.status, o.descricao, o.dados, o.checklist, o.criado_em, o.inicio_previsto, o.fim_previsto, o.iniciada_em, o.concluida_em, c.nome cliente, c.telefone, l.endereco, l.cidade, COALESCE(t.nome, e.nome) responsavel
       FROM ordens o JOIN clientes c ON c.id = o.cliente_id LEFT JOIN locais l ON l.id = o.local_id LEFT JOIN usuarios t ON t.id = o.tecnico_id LEFT JOIN equipes e ON e.id = o.equipe_id
-      WHERE o.criado_em >= ? AND o.criado_em < ? AND o.numero > ? ORDER BY o.numero LIMIT 500`).bind(de, ate, depois).all<any>();
+      WHERE o.criado_em >= ?1 AND o.criado_em < ?2 AND NOT (o.criado_em = ?1 AND o.numero <= ?3) ORDER BY o.criado_em, o.numero LIMIT 500`).bind(depois > de ? depois : de, ate, Number(num) || 0).all<any>();
     if (!depois) await auditar(c, 'exportar.ordens', null).run();
-    return c.json({ itens: r.results.map((o) => ({ ...o, dados: JSON.parse(o.dados), checklist: JSON.parse(o.checklist) })), proximo: r.results.length === 500 ? r.results.at(-1).numero : null });
+    return c.json({ itens: r.results.map((o) => ({ ...o, dados: JSON.parse(o.dados), checklist: JSON.parse(o.checklist) })), proximo: r.results.length === 500 ? `${r.results.at(-1).criado_em}|${r.results.at(-1).numero}` : null });
   })
   .get('/exportar/clientes', soAdmin, semSuporte, async (c) => {
     const depois = Number(c.req.query('depois')) || 0;

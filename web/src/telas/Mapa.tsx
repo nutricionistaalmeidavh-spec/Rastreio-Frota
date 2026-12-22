@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BatteryMedium } from 'lucide-react';
+import { BatteryMedium, MapPinOff } from 'lucide-react';
 import { api, dataHora, hora, navegar, useDados } from '../api.ts';
 import { Alerta, Botao, Carregando, Falhou, Vazio } from '../ui.tsx';
 
@@ -19,7 +19,8 @@ export function Mapa() {
   return <>
     <header className="topo"><div><h1>Mapa</h1><p className="sub">{erro ? 'Sem conexão. Mostrando a última atualização.' : `Atualizado às ${hora(d.em)}`}</p></div></header>
     {!d.ativo && <Alerta>O rastreio está desligado. Ligue em Personalizar para receber posições.</Alerta>}{aviso && <Alerta>{aviso}</Alerta>}
-    <div className="mapa-tela"><div className="mapa"><Suspense fallback={<Carregando />}><Tela pessoas={mostrar} escolhido={sel} escolher={setSel} trajeto={trajeto} /></Suspense></div>
+    <div className="mapa-tela">{mostrar.length || trajeto?.posicoes.length || trajeto?.eventos.length ? <div className="mapa"><Suspense fallback={<div className="mapa-espera" />}><Tela pessoas={mostrar} escolhido={sel} escolher={setSel} trajeto={trajeto} /></Suspense></div>
+      : <div className="mapa sem"><MapPinOff size={30} aria-hidden /><strong>{p && dia ? 'Escolha um dia com posições' : 'Ninguém com sinal agora'}</strong><p>{p && dia ? '' : 'O mapa abre quando alguém da equipe estiver no expediente com o celular conectado.'}</p></div>}
       <div className="mapa-lado">{p ? <section className="cartao"><button className="link voltar" onClick={() => { setSel(null); setDia(''); }}>Ver todos</button><h2>{p.nome}</h2><span className={`etiqueta e-${p.estado}`}>{ESTADO[p.estado]}</span>
         <dl>{p.posicao && <div><dt>Última posição</dt><dd>{dataHora(p.posicao.em)}{p.posicao.precisao ? `, precisão de ${p.posicao.precisao} m` : ''}</dd></div>}{p.posicao?.bateria != null && <div><dt>Bateria</dt><dd>{p.posicao.bateria}%</dd></div>}{p.sinal && <div><dt>Último sinal do app</dt><dd>{dataHora(p.sinal)}</dd></div>}{p.ordem && <div><dt>Atendimento</dt><dd><button className="link" onClick={() => navegar(`/ordens/${p.ordem.id}`)}>#{p.ordem.numero} {p.ordem.cliente}</button></dd></div>}</dl>
         <div className="campo"><label htmlFor="dia-trajeto">Trajeto do dia</label><input id="dia-trajeto" type="date" max={diaLocal(new Date())} value={dia} onChange={(e) => setDia(e.target.value)} /></div>

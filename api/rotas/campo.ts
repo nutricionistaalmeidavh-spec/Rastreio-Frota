@@ -3,7 +3,8 @@ import { z } from 'zod';
 import type { Config } from '../../core/config.ts';
 import { DESTINO, faltaParaConcluir, juntarDados, TIPOS_COMANDO, type Anexo } from '../../core/campo.ts';
 import { encerrada, proximosStatus, validarDados, type Dados } from '../../core/ordens.ts';
-import { agora, corpo, Falha, id, lerConfig, opcional, type Ctx } from '../base.ts';
+import { ABERTAS, agora, corpo, Falha, id, lerConfig, opcional, semIcone, type Ctx } from '../base.ts';
+import { sha256 } from '../seguranca.ts';
 import { buscar, detalhe, SELECAO, type Linha } from './ordens.ts';
 
 const instante = z.iso.datetime().transform((v) => new Date(v).toISOString());
@@ -16,7 +17,7 @@ const comando = z.object({
   dados: z.record(z.string(), valor).optional(), checklist: z.record(z.string(), z.boolean()).optional(), observacao: opcional(500),
 });
 
-const LIMITE_FOTO = 4_000_000;
+const LIMITE_FOTO = 4_000_000, LIMITE_CAMPO = 300;
 function formato(b: Uint8Array) {
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
@@ -41,19 +42,22 @@ function aplicar(config: Config, o: Linha, d: z.infer<typeof comando>, anexos: A
 }
 
 export const campo = new Hono<Ctx>()
-  /** Tudo que o app precisa para trabalhar sem internet. Vale para técnico e para administrador que também atende. */
+  /** Tudo que o app precisa para trabalhar sem internet. Vale para técnico e para administrador que também atende.
+   *  O celular manda as marcas do que já tem: igual não é reenviado, para poupar o 4G. */
   .get('/campo', async (c) => {
-    const u = c.get('usuario'), db = c.env.DB, meu = '(o.tecnico_id = ?1 OR (o.equipe_id IS NOT NULL AND o.equipe_id = ?2))';
-    const filtro = `${meu} AND (o.status NOT IN ('concluida','cancelada') OR (o.status = 'concluida' AND o.concluida_em > ?3))`, args = [u.id, u.equipe_id, new Date(Date.now() - 3 * 864e5).toISOString()];
+    const u = c.get('usuario'), db = c.env.DB, args = [u.id, u.equipe_id, new Date(Date.now() - 3 * 864e5).toISOString()];
+    const minhas = ['tecnico_id = ?1', 'equipe_id = ?2'].flatMap((m) => [`SELECT id FROM ordens WHERE ${m} AND status IN ${ABERTAS}`, `SELECT id FROM ordens WHERE ${m} AND status = 'concluida' AND concluida_em > ?3`]).join(' UNION ');
     const [os, an, { config, revisao }] = await Promise.all([
-      db.prepare(`${SELECAO} WHERE ${filtro} ORDER BY o.inicio_previsto IS NULL, o.inicio_previsto, o.numero LIMIT 300`).bind(...args).all<Linha>(),
-      db.prepare(`SELECT a.id, a.ordem_id, a.tipo, a.momento, a.legenda, a.criado_em FROM anexos a JOIN ordens o ON o.id = a.ordem_id WHERE ${filtro}`).bind(...args).all<any>(),
+      db.prepare(`${SELECAO} WHERE o.id IN (${minhas}) ORDER BY o.inicio_previsto IS NULL, o.inicio_previsto, o.numero LIMIT ${LIMITE_CAMPO + 1}`).bind(...args).all<Linha>(),
+      db.prepare(`SELECT id, ordem_id, tipo, momento, legenda, criado_em FROM anexos WHERE ordem_id IN (${minhas}) ORDER BY criado_em`).bind(...args).all<any>(),
       lerConfig(db),
     ]);
     const anexos = new Map<string, any[]>();
     for (const { ordem_id, ...a } of an.results) anexos.set(ordem_id, [...(anexos.get(ordem_id) ?? []), a]);
-    return c.json({ em: agora(), usuario: u, config, revisaoConfig: revisao, comFotos: !!c.env.FOTOS,
-      ordens: os.results.map(({ busca: _b, ...o }) => ({ ...o, dados: JSON.parse(o.dados), checklist: JSON.parse(o.checklist), anexos: anexos.get(o.id) ?? [] })) });
+    const conf = { config: semIcone(config), revisaoConfig: revisao, comFotos: !!c.env.FOTOS };
+    const resto = { usuario: u, cortado: os.results.length > LIMITE_CAMPO, ordens: os.results.slice(0, LIMITE_CAMPO).map(({ busca: _b, ...o }) => ({ ...o, dados: JSON.parse(o.dados), checklist: JSON.parse(o.checklist), anexos: anexos.get(o.id) ?? [] })) };
+    const [mc, mo] = await Promise.all([sha256(JSON.stringify(conf)), sha256(JSON.stringify(resto))]);
+    return c.json({ em: agora(), marcaConfig: mc, marcaOrdens: mo, ...(c.req.query('config') === mc ? {} : conf), ...(c.req.query('ordens') === mo ? {} : resto) });
   })
   .post('/ordens/:id/comandos', async (c) => {
     const d = await corpo(c, comando), alvo = c.req.param('id'), db = c.env.DB, em = horaDoCelular(d.em), u = c.get('usuario');
@@ -65,17 +69,17 @@ export const campo = new Hono<Ctx>()
         db.prepare('SELECT id, tipo, momento, legenda, criado_em FROM anexos WHERE ordem_id = ?').bind(alvo),
       ]);
       if (feito!.results[0]) return c.json(await detalhe(c, alvo));
-      const n = aplicar(config, o, d, an!.results, !!c.env.FOTOS), t = agora(), rev = o.revisao + 1, g = d.gps ?? null, entra = d.tipo === 'check_in', sai = d.tipo === 'check_out';
-      const valeu = 'WHERE EXISTS (SELECT 1 FROM ordens WHERE id = ? AND revisao = ? AND atualizado_em = ?)';
-      // Marca única desta tentativa: o milissegundo e a revisão juntos identificam a gravação.
+      const n = aplicar(config, o, d, an!.results, !!c.env.FOTOS), t = agora(), g = d.gps ?? null, entra = d.tipo === 'check_in', sai = d.tipo === 'check_out';
+      // Cada passo só vale se o anterior do lote gravou. Sem relógio no meio: duas tentativas no mesmo milissegundo não se confundem.
+      const valeu = 'WHERE changes() = 1';
       const [r] = await db.batch([
         db.prepare(`UPDATE ordens SET status = ?1, dados = ?2, checklist = ?3, atualizado_em = ?4, revisao = revisao + 1
           ${entra ? ', check_in_em = ?7, check_in_lat = ?8, check_in_lng = ?9, check_in_precisao = ?10, iniciada_em = COALESCE(iniciada_em, ?7)' : ''}
           ${sai ? ', check_out_em = ?7, check_out_lat = ?8, check_out_lng = ?9, check_out_precisao = ?10, concluida_em = ?7' : ''}
           WHERE id = ?5 AND revisao = ?6`).bind(n.para, n.dados, n.checklist, t, alvo, o.revisao, ...(entra || sai ? [em, g?.lat ?? null, g?.lng ?? null, g?.precisao ?? null] : [])),
-        db.prepare(`INSERT INTO comandos (id, ordem_id, usuario_id, em) SELECT ?,?,?,? ${valeu}`).bind(d.id, alvo, u.id, t, alvo, rev, t),
+        db.prepare(`INSERT INTO comandos (id, ordem_id, usuario_id, em) SELECT ?,?,?,? ${valeu}`).bind(d.id, alvo, u.id, t),
         db.prepare(`INSERT INTO ordem_eventos (ordem_id, usuario_id, tipo, de, para, observacao, em, recebido_em) SELECT ?,?,?,?,?,?,?,? ${valeu}`)
-          .bind(alvo, u.id, d.tipo, o.status, n.para, d.observacao, em, t, alvo, rev, t),
+          .bind(alvo, u.id, d.tipo, o.status, n.para, d.observacao, em, t),
       ]).catch((e: Error) => { if (/UNIQUE/.test(e.message)) return [null]; throw e; });
       if (r?.meta.changes) return c.json(await detalhe(c, alvo));
     }

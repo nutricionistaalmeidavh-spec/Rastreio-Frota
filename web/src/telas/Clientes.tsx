@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pencil, Plus, Search } from 'lucide-react';
-import { api, useAtraso, useDados } from '../api.ts';
-import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, Paginas, useEnvio, Vazio } from '../ui.tsx';
+import { api, useAtraso, useDados, useGuardado } from '../api.ts';
+import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, feito, Paginas, useEnvio, Vazio } from '../ui.tsx';
 import type { Sessao } from './Ordens.tsx';
 
 const vazioLocal = { apelido: 'Principal', endereco: '', cidade: '', referencia: '' };
@@ -59,7 +59,7 @@ function Ficha({ id, s, aoFechar, mudou }: { id: string; s: Sessao; aoFechar: ()
         {c.locais.length === 0 && <p className="sub">Nenhum endereço cadastrado.</p>}
         <div className="lista">{c.locais.map((l: any) => <button key={l.id} className="linha simples" onClick={() => setLocal(l)}><span className="quem"><strong>{l.apelido}</strong><small>{l.endereco}{l.cidade ? `, ${l.cidade}` : ''}</small></span><Pencil size={16} aria-label="Editar" /></button>)}</div>
         <div className="acoes"><Botao tipo="leve" onClick={() => setLocal({})}><Plus size={16} />Adicionar local</Botao><Botao onClick={() => setEditar(true)}>Editar cadastro</Botao></div>
-        {editar && <FormCliente atual={c} rotulo="" aoFechar={() => setEditar(false)} pronto={() => { setEditar(false); void recarregar(); mudou(); }} />}
+        {editar && <FormCliente atual={c} rotulo="" aoFechar={() => setEditar(false)} pronto={() => { setEditar(false); void recarregar(); mudou(); feito('Cadastro salvo'); }} />}
         {local && <FormLocal dono={id} atual={local.id ? local : undefined} aoFechar={() => setLocal(null)} pronto={() => { setLocal(null); void recarregar(); }} />}
       </>}</div>
     </Dialogo>
@@ -67,17 +67,17 @@ function Ficha({ id, s, aoFechar, mudou }: { id: string; s: Sessao; aoFechar: ()
 }
 
 export function Clientes({ s }: { s: Sessao }) {
-  const [busca, setBusca] = useState(''), [pagina, setPagina] = useState(1), [arq, setArq] = useState(''), [novo, setNovo] = useState(false), [ver, setVer] = useState<string | null>(null), q = useAtraso(busca), r = s.config.rotulos;
-  const { dados, erro, carregando, recarregar } = useDados(`/clientes?${new URLSearchParams({ busca: q, pagina: String(pagina), arquivados: arq })}`);
+  const [busca, setBusca] = useGuardado('busca', ''), [trilha, setTrilha] = useGuardado<string[]>('trilha', []), [arq, setArq] = useGuardado('arquivados', ''), [novo, setNovo] = useState(false), [ver, setVer] = useState<string | null>(null), q = useAtraso(busca), r = s.config.rotulos;
+  const { dados, erro, carregando, recarregar } = useDados(`/clientes?${new URLSearchParams({ busca: q, depois: trilha.at(-1) ?? '', arquivados: arq })}`);
   return (
     <>
       <header className="topo"><h1>{r.clientes}</h1><Botao onClick={() => setNovo(true)}><Plus size={18} />Cadastrar</Botao></header>
-      <div className="filtros"><label className="busca"><Search size={18} aria-hidden /><input type="search" aria-label="Buscar" placeholder="Nome, telefone ou documento" value={busca} onChange={(e) => { setBusca(e.target.value); setPagina(1); }} /></label>
-        <select aria-label="Situação" value={arq} onChange={(e) => { setArq(e.target.value); setPagina(1); }}><option value="">Ativos</option><option value="1">Arquivados</option></select></div>
+      <div className="filtros"><label className="busca"><Search size={18} aria-hidden /><input type="search" aria-label="Buscar" placeholder="Nome, telefone ou documento" value={busca} onChange={(e) => { setBusca(e.target.value); setTrilha([]); }} /></label>
+        <select aria-label="Situação" value={arq} onChange={(e) => { setArq(e.target.value); setTrilha([]); }}><option value="">Ativos</option><option value="1">Arquivados</option></select></div>
       {erro ? <Falhou erro={erro} tentar={recarregar} /> : !dados ? <Carregando /> : dados.itens.length === 0 ? <Vazio titulo={q || arq ? 'Nada encontrado' : 'Nenhum cadastro ainda'} />
         : <div className={`lista${carregando ? ' velha' : ''}`}>{dados.itens.map((c: any) => <button key={c.id} className="linha simples" onClick={() => setVer(c.id)}><span className="quem"><strong>{c.nome}</strong><small>{[c.telefone, c.email].filter(Boolean).join(', ') || 'Sem contato'}</small></span></button>)}</div>}
-      {dados && <Paginas {...dados} ir={setPagina} />}
-      {novo && <FormCliente rotulo={r.cliente} aoFechar={() => setNovo(false)} pronto={(id) => { setNovo(false); void recarregar(); setVer(id); }} />}
+      {dados && <Paginas trilha={trilha} proximo={dados.proximo} ir={setTrilha} />}
+      {novo && <FormCliente rotulo={r.cliente} aoFechar={() => setNovo(false)} pronto={(id) => { setNovo(false); void recarregar(); setVer(id); feito('Cadastro salvo'); }} />}
       {ver && <Ficha id={ver} s={s} aoFechar={() => setVer(null)} mudou={recarregar} />}
     </>
   );

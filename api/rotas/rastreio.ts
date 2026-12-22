@@ -76,7 +76,7 @@ export const rastreio = new Hono<Ctx>()
         LEFT JOIN equipes e ON e.id = u.equipe_id LEFT JOIN dispositivos d ON d.usuario_id = u.id AND d.ativo = 1
         LEFT JOIN posicoes p ON p.usuario_id = u.id AND p.em = (SELECT MAX(em) FROM posicoes WHERE usuario_id = u.id AND em > ?)
         WHERE u.ativo = 1 AND (u.perfil = 'tecnico' OR d.id IS NOT NULL) ORDER BY u.nome`).bind(antes(24 * 3600e3)),
-      db.prepare('SELECT usuario_id, tipo, inicio, fim FROM jornadas WHERE inicio > ?').bind(antes(24 * 3600e3)),
+      db.prepare('SELECT usuario_id, tipo, inicio, fim FROM jornadas WHERE usuario_id IN (SELECT id FROM usuarios WHERE ativo = 1) AND inicio > ?').bind(antes(24 * 3600e3)),
       db.prepare(`SELECT o.id, o.numero, o.status, o.tecnico_id, c.nome cliente FROM ordens o JOIN clientes c ON c.id = o.cliente_id WHERE o.status IN ('em_deslocamento','em_atendimento') AND o.tecnico_id IS NOT NULL`),
     ]);
     const r = lerRastreio(cfg!.results[0]?.r), limite = antes(r.semSinalMin * 60e3), n = new Date();
@@ -108,7 +108,7 @@ export const rastreio = new Hono<Ctx>()
 export async function limpar(env: Env) {
   const cfg = await env.DB.prepare(SO_RASTREIO).first<{ r: string | null }>(), r = lerRastreio(cfg?.r);
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM posicoes WHERE em < ?').bind(antes(r.retencaoDias * 864e5)),
+    env.DB.prepare('DELETE FROM posicoes WHERE usuario_id IN (SELECT id FROM usuarios) AND em < ?').bind(antes(r.retencaoDias * 864e5)),
     env.DB.prepare('DELETE FROM jornadas WHERE inicio < ?').bind(antes(r.retencaoDias * 864e5)),
     env.DB.prepare('DELETE FROM comandos WHERE em < ?').bind(antes(60 * 864e5)),
     env.DB.prepare('DELETE FROM sessoes WHERE expira_em < ?').bind(agora()),

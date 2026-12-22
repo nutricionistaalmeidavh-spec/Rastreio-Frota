@@ -33,7 +33,7 @@ Limite conhecido: o envio acontece com o app aberto. O iPhone não permite envio
 
 ## P4: entrega
 - [x] Relatórios por período, responsável e serviço; PDF da OS; importação e exportação CSV
-- [x] Backup diário no R2 (14 dias) com restauração testada em banco vazio. Fotos e posições ficam fora
+- [x] Cópia dos dados sob demanda, com restauração testada em banco vazio. Sem rotina automática. Fotos e posições ficam fora
 - [x] Termo de ciência da localização em PDF (modelo, precisa de revisão jurídica) e [manual](MANUAL.md)
 - [ ] Treinamento com o cliente (roteiro no manual)
 
@@ -43,5 +43,13 @@ Fica dentro da Central ArtiSys do Obra na Mão, na seção **Campo e Rastreio**,
 - [x] Acesso de suporte só com autorização do cliente, com prazo e registro. Sem superadmin escondido
 - [x] Central: cadastro das instalações, chave própria revogável, no ar ou sem sinal, versão, backup e uso (PR no repo do Obra na Mão)
 - [ ] Publicar a Central e ligar a instalação de demonstração
+
+## P6: vistoria de banco e de uso
+- [x] Índices, listas por continuação, sincronização só do que mudou, contas da Central uma vez por dia
+- [x] Voltar mantém filtro e rolagem; janela com texto pergunta antes de fechar; telas já vistas abrem na hora
+- [x] Início clicável, ações da ordem em "Mais ações", Personalizar em abas
+- [x] Explicações no ⓘ, movimento curto, confirmação ao concluir ações
+- [x] Busca de clientes por índice de texto e meses fechados guardados no relatório, refeitos quando uma ordem muda
+- [ ] Conferir toque, animações e câmera em Android e iPhone reais
 
 Ideias para depois: cobrança e licença por instalação, aviso automático quando uma instalação ficar sem sinal.

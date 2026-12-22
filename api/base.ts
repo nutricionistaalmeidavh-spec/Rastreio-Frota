@@ -36,11 +36,14 @@ export async function corpo<T extends z.ZodType>(c: C, esquema: T): Promise<z.in
   throw new Falha(400, 'Confira os campos destacados.', { campos });
 }
 
-export function pagina(c: C) {
-  const n = Math.max(1, Math.trunc(Number(c.req.query('pagina')) || 1));
-  const tamanho = Math.min(100, Math.max(1, Math.trunc(Number(c.req.query('tamanho')) || 25)));
-  return { n, tamanho, pular: (n - 1) * tamanho };
+/** Continua de onde a página anterior parou. Busca um a mais para saber se há próxima, sem contar a tabela. */
+export const tamanhoPagina = (c: C) => Math.min(100, Math.max(1, Math.trunc(Number(c.req.query('tamanho')) || 25)));
+export function fatiar<T>(linhas: T[], tamanho: number, chave: (ultima: T) => string) {
+  const itens = linhas.slice(0, tamanho);
+  return { itens, proximo: linhas.length > tamanho ? chave(itens.at(-1)!) : null };
 }
+/** Situações em andamento. Escrito com IN para o banco usar o índice de situação. */
+export const ABERTAS = "('aberta','agendada','em_deslocamento','em_atendimento')";
 
 export const auditar = (c: C, acao: string, alvo: string | null) =>
   c.env.DB.prepare('INSERT INTO auditoria (usuario_id, acao, alvo, em) VALUES (?,?,?,?)').bind(c.get('usuario')?.id ?? null, acao, alvo, agora());
@@ -50,6 +53,9 @@ export async function lerConfig(db: D1Database): Promise<{ config: Config; revis
   if (!linha) return { config: configSchema.parse(arquivo), revisao: 0 };
   return { config: configSchema.parse({ ...arquivo, ...JSON.parse(linha.json), nicho: arquivo.nicho }), revisao: linha.revisao };
 }
+
+/** O ícone só interessa ao celular na instalação e tem rota própria: não vai junto com a configuração. */
+export const semIcone = (c: Config): Config => ({ ...c, marca: { ...c.marca, icone: null } });
 
 export const soAdmin = async (c: C, next: () => Promise<void>) => {
   if (c.get('usuario').perfil !== 'admin') throw new Falha(403, 'Só o administrador pode fazer isso.');

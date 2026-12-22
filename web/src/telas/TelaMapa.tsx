@@ -16,6 +16,8 @@ export default function TelaMapa({ pessoas, escolhido, escolher, trajeto }: { pe
       const estilo = await fetch(ESTILO, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? (r.json() as Promise<StyleSpecification>) : Promise.reject())).catch(() => null);
       if (!vivo || !caixa.current) return;
       setLiso(!estilo);
+      // Nomes de cidades e ruas em português, quando o mapa tiver.
+      for (const l of estilo?.layers ?? []) if (l.type === 'symbol' && JSON.stringify(l.layout?.['text-field'] ?? '').includes('name')) l.layout!['text-field'] = ['coalesce', ['get', 'name:pt'], ['get', 'name']];
       m = new MapaGL({ container: caixa.current, style: estilo ?? LISO, center: [-47.8, -15.8], zoom: 3.4, attributionControl: { compact: true }, locale: { 'NavigationControl.ZoomIn': 'Aproximar', 'NavigationControl.ZoomOut': 'Afastar' } });
       m.addControl(new NavigationControl({ showCompass: false }), 'top-right');
       m.once('style.load', () => { if (vivo) setMapa(m); });

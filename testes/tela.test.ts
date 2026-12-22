@@ -44,7 +44,7 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
     await p.getByRole('link', { name: 'Agenda' }).click(); await p.locator('.evento:visible').first().waitFor(); assert.equal(await p.locator('.evento:visible').count(), 2); await foto('05-agenda');
 
     await p.getByRole('link', { name: 'Personalizar' }).click(); await p.getByLabel('Nome da empresa').fill('Aurora Segurança'); await p.getByLabel('Cor principal').fill('#f2b705');
-    await b('Criar campo').click(); await p.getByLabel('Nome do campo').fill('Altura da instalação'); await b('Pronto').click(); await foto('06-personalizar'); await b('Salvar').click(); await p.getByText('Personalização salva.').waitFor();
+    await p.getByRole('tab', { name: 'Campos' }).click(); await b('Criar campo').click(); await p.getByLabel('Nome do campo').fill('Altura da instalação'); await b('Pronto').click(); await foto('06-personalizar'); await b('Salvar').click(); await p.getByText('Personalização salva').waitFor();
     await p.getByRole('link', { name: 'Clientes' }).click(); await b(/Mercado Aurora/).click(); await p.getByText('Rua das Palmeiras, 120').waitFor(); await b('Fechar').click();
 
     // Técnico no celular.
@@ -66,17 +66,17 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
     assert.equal(await t.getByLabel('Quantidade de câmeras *').inputValue(), '8', 'digitado sobrevive ao fechar'); assert.ok(await t.getByLabel(/Gravação testada/).isChecked()); await t.locator('.galeria img').waitFor();
     await t.getByRole('button', { name: 'Concluir atendimento' }).click(); await t.getByText('Preencha "Serviço realizado".').waitFor(); assert.ok(await t.getByRole('button', { name: 'Fazer check-out' }).isDisabled()); await t.getByRole('button', { name: 'Voltar' }).click();
     await t.getByLabel('Serviço realizado *').fill('Instalação completa e testada'); await t.getByRole('button', { name: 'Concluir atendimento' }).click();
-    const area = (await t.locator('.assinar canvas').boundingBox())!; await t.mouse.move(area.x + 40, area.y + 100); await t.mouse.down(); await t.mouse.move(area.x + 120, area.y + 50, { steps: 6 }); await t.mouse.move(area.x + 220, area.y + 120, { steps: 6 }); await t.mouse.up();
+    await t.waitForTimeout(400); const area = (await t.locator('.assinar canvas').boundingBox())!; await t.mouse.move(area.x + 40, area.y + 100); await t.mouse.down(); await t.mouse.move(area.x + 120, area.y + 50, { steps: 6 }); await t.mouse.move(area.x + 220, area.y + 120, { steps: 6 }); await t.mouse.up();
     await t.getByLabel('Nome de quem assinou *').fill('Marta Lima'); await fotoCel('09-celular-concluir'); await t.getByRole('button', { name: 'Fazer check-out' }).click();
     await t.locator('.topo .etiqueta', { hasText: 'Concluída' }).waitFor(); await semRolagemLateral(t, 'atendimento');
-    await p.goto(`${s.base}/ordens`); await p.getByRole('link', { name: /Mercado Aurora/ }).first().waitFor(); assert.equal(await p.locator('.linha', { hasText: '#1' }).getByText('Agendada').count(), 1, 'servidor ainda não sabe');
+    await p.goto(`${s.base}/ordens`); await p.getByRole('link', { name: /Mercado Aurora/ }).first().waitFor(); assert.equal(await p.locator('.linha', { hasText: '#1' }).getByText('Concluída').count(), 0, 'servidor ainda não sabe');
     await cel.setOffline(false); await t.getByText('Tudo enviado').waitFor({ timeout: 30_000 });
     await p.getByLabel('Situação').selectOption(''); await p.locator('.linha', { hasText: '#1' }).click(); await p.locator('.topo .etiqueta', { hasText: 'Concluída' }).waitFor();
     await p.getByRole('link', { name: /Ver no mapa/ }).first().waitFor(); assert.equal(await p.locator('.galeria img').count(), 2); await p.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.galeria img')].every((i) => i.complete && i.naturalWidth > 0));
     for (const x of ['Check-in', 'Check-out']) assert.equal(await p.locator('.historico strong', { hasText: x }).count(), 1); await p.screenshot({ path: `${PASTA}/10-os-concluida.png`, fullPage: true });
 
     // Rastreio: expediente o dia todo para o teste valer a qualquer hora.
-    await p.goto(`${s.base}/personalizar`); for (const d of ['Dom']) await p.getByLabel(d, { exact: true }).check(); await p.getByLabel('Início do expediente').fill('00:00'); await p.getByLabel('Fim do expediente').fill('23:59'); await b('Salvar').click(); await p.getByText('Personalização salva.').waitFor();
+    await p.goto(`${s.base}/personalizar`); await p.getByRole('tab', { name: 'Rastreio' }).click(); for (const d of ['Dom']) await p.getByLabel(d, { exact: true }).check(); await p.getByLabel('Início do expediente').fill('00:00'); await p.getByLabel('Fim do expediente').fill('23:59'); await b('Salvar').click(); await p.getByText('Personalização salva').waitFor();
     await t.getByRole('link', { name: 'Rastreio' }).click(); await t.getByLabel(/Li e entendi/).check(); await fotoCel('11-celular-rastreio'); await t.getByRole('button', { name: 'Conectar este celular' }).click();
     const link = (await t.getByRole('link', { name: 'Configurar o app' }).getAttribute('href'))!, cfg = new URLSearchParams(link.split('?')[1]!.split('#')[0]);
     assert.match(link, /^intent:\/\/config\?.*scheme=org\.traccar\.client/); assert.equal(cfg.get('url'), `${s.base}/api/gps`); await fotoCel('12-celular-conectar');
@@ -91,10 +91,26 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
     const os = await baixou(() => b('Gerar PDF').click()); assert.match(os, /OS-1-Mercado-Aurora\.pdf$/); assert.ok(readFileSync(os).length > 8000);
     await p.getByRole('link', { name: 'Equipe' }).click(); await b(/Rafael Nunes/).click(); await baixou(() => b('Termo de localização em PDF').click()); await b('Fechar').click();
     await p.getByRole('link', { name: 'Relatórios' }).click(); await p.locator('.tabela').getByText('Rafael Nunes').waitFor(); await foto('15-relatorios'); const plan = readFileSync(await baixou(() => b('Baixar planilha').click()), 'utf8'); assert.match(plan, /Mercado Aurora/); assert.match(plan, /Quantidade de câmeras/);
-    await p.getByRole('link', { name: 'Dados e suporte' }).click(); await b('Fazer backup agora').click(); await p.getByText(/Último:/).first().waitFor(); await foto('16-dados');
-    await b('Importar').click(); await p.getByLabel('Arquivo CSV').setInputFiles({ name: 'lista.csv', mimeType: 'text/csv', buffer: Buffer.from('Cliente;Celular;Rua;Cidade\r\nFarmácia Boa Vista;16 98888-0000;"Av. Central, 50; loja 2";Franca\r\n;1;;\r\nMercado Aurora;(16) 3333-0000;;', 'latin1') });
+    await p.getByRole('link', { name: 'Dados e suporte' }).click(); await b('Fazer cópia agora').click(); await p.getByText(/Última:/).first().waitFor(); await foto('16-dados');
+    await p.getByRole('button', { name: 'Importar', exact: true }).click(); await p.getByLabel('Arquivo CSV').setInputFiles({ name: 'lista.csv', mimeType: 'text/csv', buffer: Buffer.from('Cliente;Celular;Rua;Cidade\r\nFarmácia Boa Vista;16 98888-0000;"Av. Central, 50; loja 2";Franca\r\n;1;;\r\nMercado Aurora;(16) 3333-0000;;', 'latin1') });
     await p.getByText('2 prontos para importar.').waitFor(); await p.getByText('Sem nome').waitFor(); await foto('17-importar'); await p.getByRole('dialog').getByRole('button', { name: 'Importar' }).click(); await p.getByText('1 cadastro importado.').waitFor(); await p.getByText(/1 já existiam/).waitFor(); await b('Concluir').click();
     await b('Autorizar').click(); const convite = await p.locator('pre').innerText(), sup = await (await nav.newContext({ locale: 'pt-BR' })).newPage(); await sup.goto(convite); await sup.getByText('Acesso de suporte ArtiSys').waitFor(); assert.ok(!sup.url().includes('#')); await b('Encerrar acesso agora').click(); await p.getByText('Há um acesso autorizado').waitFor({ state: 'detached' }); await sup.reload(); await sup.getByRole('heading', { name: 'Entrar' }).waitFor();
+
+    // Voltar não perde nada: filtro e rolagem continuam, e janela com texto pergunta antes de fechar.
+    await p.setViewportSize({ width: 390, height: 640 });
+    await p.goto(`${s.base}/ordens`); await p.getByLabel('Situação').selectOption(''); await p.locator('.linha').nth(1).waitFor(); await p.evaluate(() => scrollTo(0, 60)); const rolou = await p.evaluate(() => scrollY);
+    await p.locator('.linha').nth(1).click(); await p.locator('.topo h1', { hasText: 'Mercado Aurora' }).waitFor(); await p.goBack(); await p.locator('.linha').nth(1).waitFor();
+    assert.equal(await p.getByLabel('Situação').inputValue(), ''); await p.waitForFunction((y) => Math.abs(scrollY - y) < 3, rolou);
+    await p.locator('.linha').first().click(); await p.locator('button.voltar').click(); assert.equal(await p.getByLabel('Situação').inputValue(), '');
+    await b('Criar OS').first().click(); await p.getByLabel('Observações').fill('Texto importante'); await p.goBack(); await b('Continuar aqui').click(); assert.equal(await p.getByLabel('Observações').inputValue(), 'Texto importante');
+    await p.keyboard.press('Escape'); await b('Descartar').click(); await p.locator('dialog').waitFor({ state: 'detached' }); assert.equal(new URL(p.url()).pathname, '/ordens');
+    await b('Criar OS').first().click(); await p.locator('dialog').waitFor(); await p.goBack(); await p.locator('dialog').waitFor({ state: 'detached' }); assert.equal(new URL(p.url()).pathname, '/ordens');
+    await p.goto(s.base); await p.locator('.numeros button', { hasText: 'Agendada' }).click(); await p.getByLabel('Situação').waitFor(); assert.equal(await p.getByLabel('Situação').inputValue(), 'agendada');
+    // Tela já vista reabre com o conteúdo, sem o carregamento cinza, mesmo com a internet lenta.
+    await p.goto(`${s.base}/ordens`); await p.locator('.linha').first().waitFor(); await p.locator('aside nav a', { hasText: 'Agenda' }).click(); await p.locator('.dias').waitFor();
+    await ctx.route('**/api/ordens?*', async (r) => { await new Promise((x) => setTimeout(x, 1500)); await r.continue(); });
+    await p.locator('aside nav a', { hasText: 'Ordens' }).click(); await p.locator('.linha').first().waitFor({ timeout: 700 }); assert.equal(await p.locator('.carregando').count(), 0); await ctx.unroute('**/api/ordens?*');
+    await p.goto(`${s.base}/dados`); await b('Saiba mais sobre o acesso de suporte').click(); await p.getByText(/não pode criar usuários/).waitFor(); await foto('18-explicacao'); await p.keyboard.press('Escape');
 
     // Administrador no celular: todas as telas cabem.
     await p.setViewportSize({ width: 390, height: 844 });

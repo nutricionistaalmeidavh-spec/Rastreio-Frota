@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { STATUS, type Config, type Status } from '../../core/config.ts';
 import { encerrada, proximosStatus, statusPelaAgenda, validarDados, type Dados } from '../../core/ordens.ts';
-import { agora, auditar, corpo, curinga, Falha, id, lerConfig, opcional, pagina, semAcento, soAdmin, type C, type Ctx, type Usuario } from '../base.ts';
+import { ABERTAS, agora, auditar, corpo, curinga, Falha, fatiar, id, lerConfig, opcional, semAcento, tamanhoPagina, soAdmin, type C, type Ctx, type Usuario } from '../base.ts';
 
 const instante = z.iso.datetime({ message: 'Data inválida' }).transform((v) => new Date(v).toISOString());
 const ordem = z.object({
@@ -68,13 +68,17 @@ async function conferirVinculos(c: C, d: Entrada, antes?: Linha) {
   if (Object.keys(campos).length) throw new Falha(400, 'Confira os campos destacados.', { campos });
 }
 
+/** Nenhuma ordem passa de 31 dias: começar antes disso não alcança a data. Evita ler o histórico inteiro. */
+const piso = (de: string) => new Date(Date.parse(de) - 32 * 864e5).toISOString();
+const LIMITE_AGENDA = 1000;
+
 async function avisarConflito(c: C, d: Entrada, proprio: string) {
   if (d.aceitar_conflito || !d.inicio_previsto || !(d.tecnico_id || d.equipe_id)) return;
   const quem = d.tecnico_id
     ? ['(o.tecnico_id = ?1 OR o.equipe_id = (SELECT equipe_id FROM usuarios WHERE id = ?1))', d.tecnico_id]
     : ['(o.equipe_id = ?1 OR o.tecnico_id IN (SELECT id FROM usuarios WHERE equipe_id = ?1))', d.equipe_id];
-  const r = await c.env.DB.prepare(`${RESUMO} WHERE ${quem[0]} AND o.id <> ?2 AND o.status NOT IN ('concluida','cancelada')
-    AND o.inicio_previsto < ?3 AND o.fim_previsto > ?4 ORDER BY o.inicio_previsto LIMIT 5`).bind(quem[1], proprio, d.fim_previsto, d.inicio_previsto).all();
+  const r = await c.env.DB.prepare(`${RESUMO} WHERE ${quem[0]} AND o.id <> ?2 AND +o.status IN ${ABERTAS}
+    AND o.inicio_previsto >= ?5 AND o.inicio_previsto < ?3 AND o.fim_previsto > ?4 ORDER BY o.inicio_previsto LIMIT 5`).bind(quem[1], proprio, d.fim_previsto, d.inicio_previsto, piso(d.inicio_previsto)).all();
   if (r.results.length) throw new Falha(409, 'Esse horário já está ocupado.', { codigo: 'CONFLITO', conflitos: r.results });
 }
 
@@ -92,10 +96,9 @@ function conferirTipoEDados(config: Config, d: Entrada, momento: 'criar' | 'conc
 
 const evento = (c: C, ordemId: string, tipo: string, de: string | null, para: string | null, obs: string | null = null) =>
   c.env.DB.prepare('INSERT INTO ordem_eventos (ordem_id, usuario_id, tipo, de, para, observacao, em) VALUES (?,?,?,?,?,?,?)').bind(ordemId, c.get('usuario').id, tipo, de, para, obs, agora());
-/** Só grava o evento se a alteração anterior do mesmo lote valeu. */
-const eventoSe = (c: C, ordemId: string, revisao: number, marca: string, tipo: string, de: string | null, para: string | null, obs: string | null = null) =>
-  c.env.DB.prepare(`INSERT INTO ordem_eventos (ordem_id, usuario_id, tipo, de, para, observacao, em)
-    SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM ordens WHERE id = ? AND revisao = ? AND atualizado_em = ?)`).bind(ordemId, c.get('usuario').id, tipo, de, para, obs, marca, ordemId, revisao, marca);
+/** Só grava o evento se a alteração logo antes, no mesmo lote, valeu. changes() não depende de relógio: duas gravações no mesmo milissegundo não se confundem. */
+const eventoSe = (c: C, ordemId: string, em: string, tipo: string, de: string | null, para: string | null, obs: string | null = null) =>
+  c.env.DB.prepare('INSERT INTO ordem_eventos (ordem_id, usuario_id, tipo, de, para, observacao, em) SELECT ?,?,?,?,?,?,? WHERE changes() = 1').bind(ordemId, c.get('usuario').id, tipo, de, para, obs, em);
 
 const textoBusca = async (c: C, d: Entrada) => {
   const r = await c.env.DB.prepare('SELECT c.nome, (SELECT endereco FROM locais WHERE id = ?) endereco FROM clientes c WHERE c.id = ?').bind(d.local_id, d.cliente_id).first<any>();
@@ -105,35 +108,39 @@ const MUDOU = 'Outra pessoa alterou esta ordem agora há pouco. Abra de novo par
 
 export const ordens = new Hono<Ctx>()
   .get('/ordens', async (c) => {
-    const p = pagina(c), [onde0, args] = alcance(c.get('usuario')), onde = [onde0], q = c.req.query('busca')?.trim(), s = c.req.query('status');
-    if (s === 'abertas') onde.push("o.status NOT IN ('concluida','cancelada')");
+    const n = tamanhoPagina(c), [onde0, args] = alcance(c.get('usuario')), onde = [onde0], q = c.req.query('busca')?.trim(), s = c.req.query('status'), antes = Number(c.req.query('depois')) || 0;
+    if (s === 'abertas' || s === 'atrasadas') { onde.push(`o.status IN ${ABERTAS}`); if (s === 'atrasadas') { onde.push('o.fim_previsto < ?'); args.push(agora()); } }
     else if ((STATUS as readonly string[]).includes(s ?? '')) { onde.push('o.status = ?'); args.push(s!); }
+    let de = '', ordem = 'o.numero';
     if (q) {
-      const n = /^#?\d{1,9}$/.test(q) ? Number(q.replace('#', '')) : null;
-      onde.push(n === null ? "o.busca LIKE ? ESCAPE '\\'" : 'o.numero = ?'); args.push(n ?? curinga(q));
+      const num = /^#?\d{1,9}$/.test(q) ? Number(q.replace('#', '')) : null, texto = semAcento(q);
+      if (num !== null) { onde.push('o.numero = ?'); args.push(num); }
+      // O índice de busca trabalha com pedaços de 3 letras; abaixo disso, procura direto.
+      else if ([...texto].length >= 3) { de = 'JOIN ordens_busca b ON b.rowid = o.numero'; onde.push('b.busca MATCH ?'); args.push(`"${texto.replace(/"/g, '""')}"`); ordem = 'b.rowid'; }
+      else { onde.push("o.busca LIKE ? ESCAPE '\\'"); args.push(curinga(q)); }
     }
+    // Poucas ordens em aberto no meio de muitas encerradas: parte da situação, não do número.
+    if (!de && (s === 'abertas' || s === 'atrasadas')) ordem = '+o.numero';
     const cl = c.req.query('cliente'); if (cl) { onde.push('o.cliente_id = ?'); args.push(cl); }
-    const w = onde.join(' AND ');
-    const [l, t] = await c.env.DB.batch<any>([
-      c.env.DB.prepare(`${RESUMO} WHERE ${w} ORDER BY o.numero DESC LIMIT ? OFFSET ?`).bind(...args, p.tamanho, p.pular),
-      c.env.DB.prepare(`SELECT COUNT(*) n FROM ordens o WHERE ${w}`).bind(...args),
-    ]);
-    return c.json({ itens: l!.results, total: t!.results[0].n, pagina: p.n, tamanho: p.tamanho });
+    if (antes) { onde.push('o.numero < ?'); args.push(antes); }
+    const r = await c.env.DB.prepare(`${de ? RESUMO.replace('FROM ordens o', `FROM ordens o ${de}`) : RESUMO} WHERE ${onde.join(' AND ')} ORDER BY ${ordem} DESC LIMIT ?`).bind(...args, n + 1).all<any>();
+    return c.json(fatiar(r.results, n, (o) => String(o.numero)));
   })
   .get('/agenda', async (c) => {
     const r = z.object({ de: instante, ate: instante }).safeParse(c.req.query());
     if (!r.success || Date.parse(r.data.ate) - Date.parse(r.data.de) > 45 * 864e5 || r.data.ate <= r.data.de) throw new Falha(400, 'Período inválido.');
     const [onde, args] = alcance(c.get('usuario'));
     const [marcadas, semData] = await c.env.DB.batch<any>([
-      c.env.DB.prepare(`${RESUMO} WHERE ${onde} AND o.inicio_previsto < ? AND o.fim_previsto > ? AND o.status <> 'cancelada' ORDER BY o.inicio_previsto LIMIT 1000`).bind(...args, r.data.ate, r.data.de),
-      c.env.DB.prepare(`${RESUMO} WHERE ${onde} AND o.inicio_previsto IS NULL AND o.status NOT IN ('concluida','cancelada') ORDER BY CASE o.prioridade WHEN 'urgente' THEN 0 WHEN 'alta' THEN 1 ELSE 2 END, o.numero LIMIT 50`).bind(...args),
+      c.env.DB.prepare(`${RESUMO} WHERE ${onde} AND o.inicio_previsto >= ? AND o.inicio_previsto < ? AND o.fim_previsto > ? AND o.status <> 'cancelada' ORDER BY o.inicio_previsto LIMIT ${LIMITE_AGENDA + 1}`).bind(...args, piso(r.data.de), r.data.ate, r.data.de),
+      c.env.DB.prepare(`${RESUMO} WHERE ${onde} AND +o.inicio_previsto IS NULL AND o.status IN ${ABERTAS} ORDER BY CASE o.prioridade WHEN 'urgente' THEN 0 WHEN 'alta' THEN 1 ELSE 2 END, o.numero LIMIT 51`).bind(...args),
     ]);
-    return c.json({ marcadas: marcadas!.results, semData: semData!.results });
+    // Passou do limite: avisa em vez de esconder.
+    return c.json({ marcadas: marcadas!.results.slice(0, LIMITE_AGENDA), cortada: marcadas!.results.length > LIMITE_AGENDA, semData: semData!.results.slice(0, 50), maisSemData: semData!.results.length > 50 });
   })
   .get('/resumo', async (c) => {
     const [onde, args] = alcance(c.get('usuario'));
     const r = await c.env.DB.prepare(`SELECT o.status, COUNT(*) n, SUM(CASE WHEN o.fim_previsto < ? THEN 1 ELSE 0 END) atrasadas FROM ordens o
-      WHERE ${onde} AND o.status NOT IN ('concluida','cancelada') GROUP BY o.status`).bind(agora(), ...args).all<any>();
+      WHERE ${onde} AND o.status IN ${ABERTAS} GROUP BY o.status`).bind(agora(), ...args).all<any>();
     return c.json({ porStatus: Object.fromEntries(r.results.map((x) => [x.status, x.n])), atrasadas: r.results.reduce((s, x) => s + x.atrasadas, 0) });
   })
   .get('/responsaveis', soAdmin, async (c) => {
@@ -178,7 +185,7 @@ export const ordens = new Hono<Ctx>()
     const [r] = await c.env.DB.batch([
       c.env.DB.prepare(`UPDATE ordens SET cliente_id=?, local_id=?, tipo=?, prioridade=?, status=?, descricao=?, dados=?, busca=?, tecnico_id=?, equipe_id=?, inicio_previsto=?, fim_previsto=?, atualizado_em=?, revisao=revisao+1 WHERE id=? AND revisao=?`)
         .bind(d.cliente_id, d.local_id, d.tipo, d.prioridade, status, d.descricao, dados, await textoBusca(c, d), d.tecnico_id, d.equipe_id, d.inicio_previsto, d.fim_previsto, t, o.id, d.revisao),
-      eventoSe(c, o.id, d.revisao + 1, t, mudouAgenda ? 'reagendada' : 'alterada', o.status, status),
+      eventoSe(c, o.id, t, mudouAgenda ? 'reagendada' : 'alterada', o.status, status),
     ]);
     if (!r!.meta.changes) throw new Falha(409, MUDOU, { codigo: 'REVISAO' });
     return c.json({ ok: true });
@@ -200,7 +207,7 @@ export const ordens = new Hono<Ctx>()
         concluida_em = CASE WHEN ?1='concluida' THEN ?3 ELSE NULL END,
         check_out_em = CASE WHEN ?1='em_atendimento' THEN NULL ELSE check_out_em END, atualizado_em=?3, revisao=revisao+1 WHERE id=?4 AND revisao=?5`)
         .bind(para, dados, t, o.id, d.revisao),
-      eventoSe(c, o.id, d.revisao + 1, t, 'status', o.status, para, d.observacao),
+      eventoSe(c, o.id, t, 'status', o.status, para, d.observacao),
     ]);
     if (!r!.meta.changes) throw new Falha(409, MUDOU, { codigo: 'REVISAO' });
     return c.json({ ok: true, status: para, revisao: d.revisao + 1 });

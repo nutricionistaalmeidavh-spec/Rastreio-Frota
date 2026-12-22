@@ -3,10 +3,10 @@ import { ArrowLeft, Camera, FileText, Check, CloudOff, CloudUpload, Image, MapPi
 import { checklistDoTipo, type Config, type Status } from '../../../core/config.ts';
 import { faltaParaConcluir } from '../../../core/campo.ts';
 import { encerrada, validarDados, type Dados } from '../../../core/ordens.ts';
-import { api, dataHora, hora, navegar } from '../api.ts';
+import { api, dataHora, hora, navegar, voltarPara } from '../api.ts';
 import { CamposOS } from '../telas/CamposOS.tsx';
-import { tipoDe } from '../telas/Ordens.tsx';
-import { Alerta, Botao, Campo, Carregando, Dialogo, Etiqueta, Prioridade, useEnvio, Vazio } from '../ui.tsx';
+import { Sinais, tipoDe } from '../telas/Ordens.tsx';
+import { Alerta, Botao, Campo, Carregando, Dialogo, Etiqueta, feito, Info, Prioridade, useEnvio, Vazio } from '../ui.tsx';
 import type { ItemFila } from './banco.ts';
 import { anexar, comandar, descartar, localizar, reduzirFoto, sincronizar, tentarDeNovo, useCampo, verOrdem } from './fila.ts';
 
@@ -21,7 +21,7 @@ export function Envios() {
   return <>
     <button className={`envios ${classe}`} onClick={() => setVer(true)}>{icone}<span role="status">{texto}</span></button>
     {ver && <Dialogo titulo="Envios" aoFechar={() => setVer(false)}><div className="form">
-      <p className="sub">{e.pacote ? `Última atualização: ${dataHora(e.pacote.em)}.` : ''} O que você faz sem internet fica guardado neste celular e segue sozinho quando a conexão volta, com o app aberto.</p>
+      <p className="sub com-info">{e.pacote ? `Atualizado ${dataHora(e.pacote.em)}` : 'Ainda não atualizado'}<Info sobre="envios sem internet">O que você faz sem internet fica guardado neste celular e segue sozinho quando a conexão volta, com o app aberto.</Info></p>
       {e.fila.length === 0 ? <Vazio titulo="Nada esperando envio" /> : <ul className="editor">{e.fila.map((i) => <li key={i.seq}><span className="quem"><strong>#{i.numero}: {nomeItem(i)}</strong><small className={i.erro ? 'erro' : ''}>{i.erro ?? dataHora(i.tipo === 'comando' ? i.comando.em : i.anexo.criado_em)}</small></span>
         {i.estado === 'recusado' && <><Botao tipo="leve" onClick={() => tentarDeNovo(i.seq!)}>Tentar de novo</Botao><Botao tipo="leve" onClick={() => { if (window.confirm('Descartar este envio? Ele não será mais enviado.')) void descartar(i.seq!); }}>Descartar</Botao></>}</li>)}</ul>}
       <div className="acoes"><Botao onClick={() => sincronizar()} ocupado={e.situacao === 'enviando'}><RefreshCw size={16} />Atualizar agora</Botao></div>
@@ -43,11 +43,11 @@ export function MeuDia({ config }: { config: Config }) {
   por('Sem data', resto.filter((o) => !o.inicio_previsto)); por('Concluídas há pouco', todas.filter((o) => o.status === 'concluida'));
   return <>
     <header className="topo"><div><h1>Meu dia</h1><p className="sub">{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div><Envios /></header>
-    {e.erro && <Alerta>{e.erro}</Alerta>}
+    {e.erro && <Alerta>{e.erro}</Alerta>}{e.pacote.cortado && <Alerta>Você tem mais de {e.pacote.ordens.length} atendimentos. Aqui aparecem os primeiros; fale com o escritório.</Alerta>}
     {grupos.length === 0 && <Vazio titulo="Nenhum atendimento para você" texto="Quando o escritório marcar algo, aparece aqui." />}
     {grupos.map(([t, l]) => <section key={t}><h2>{t}</h2><div className="pilha">{l.map((o) => <button key={o.id} className="visita" onClick={() => navegar(`/campo/${o.id}`)}>
       <span className="quando">{o.inicio_previsto ? hora(o.inicio_previsto) : 'Livre'}</span><span className="quem"><strong>{o.cliente}</strong><small>{tipoDe(config, o.tipo)}</small>{o.endereco && <small>{o.endereco}{o.cidade ? `, ${o.cidade}` : ''}</small>}</span>
-      <span className="sinais"><Prioridade p={o.prioridade} /><Etiqueta status={o.status} config={config} />{e.fila.some((i) => i.ordemId === o.id) && <CloudUpload size={16} aria-label="Com envio pendente" />}</span></button>)}</div></section>)}
+      <Sinais o={o} config={config}>{e.fila.some((i) => i.ordemId === o.id) && <CloudUpload size={16} aria-label="Com envio pendente" />}</Sinais></button>)}</div></section>)}
   </>;
 }
 
@@ -79,7 +79,7 @@ function Concluir({ o, config, comFotos, aoFechar }: { o: any; config: Config; c
     if (assinou && !nome.trim()) throw new Error('Escreva o nome de quem assinou.');
     const gps = await localizar();
     if (assinou && assinatura.current) { const b = await new Promise<Blob | null>((r) => assinatura.current!.toBlob(r, 'image/png')); if (!b) throw new Error('A assinatura não foi gravada. Limpe e assine de novo.'); await anexar(o, b, 'assinatura', null, nome.trim()); }
-    await comandar(o, 'check_out', { em, gps, observacao: obs || null, dados: o.dados }); aoFechar();
+    await comandar(o, 'check_out', { em, gps, observacao: obs || null, dados: o.dados }); aoFechar(); feito('Atendimento concluído');
   });
   return <Dialogo titulo={`Concluir ${config.rotulos.ordem} #${o.numero}`} aoFechar={aoFechar}><form className="form" onSubmit={submeter}>
     {Object.keys(falta).length > 0 && <div className="alerta"><strong>Ainda falta</strong><ul>{Object.entries(falta).map(([k, v]) => <li key={k}>{k.startsWith('checklist.') ? `Checklist: ${config.checklist.find((c) => `checklist.${c.chave}` === k)?.rotulo}` : v}</li>)}</ul></div>}
@@ -114,11 +114,11 @@ export function Atendimento({ id, config }: { id: string; config: Config }) {
   useEffect(() => { const f = () => { if (document.hidden) void guardar.current(); }; document.addEventListener('visibilitychange', f); return () => { document.removeEventListener('visibilitychange', f); void guardar.current(); }; }, []);
 
   if (!e.carregado) return <Carregando />;
-  const voltar = <button className="link voltar" onClick={() => navegar('/campo')}><ArrowLeft size={17} />Meu dia</button>;
+  const voltar = <button className="link voltar" onClick={() => voltarPara('/campo')}><ArrowLeft size={17} />Meu dia</button>;
   if (!o) return <>{voltar}{e.situacao === 'enviando' ? <Carregando /> : <Vazio titulo="Este atendimento não está mais com você" texto="Ele pode ter sido passado para outra pessoa ou cancelado." />}<Envios /></>;
   const agir = async (tipo: 'a_caminho' | 'check_in') => {
     if (indo) return; setIndo(tipo); setErro(''); setAviso('');
-    try { const em = new Date().toISOString(), gps = tipo === 'check_in' ? await localizar() : null; await comandar(o, tipo, { em, gps }); if (tipo === 'check_in' && !gps) setAviso('Check-in feito sem localização. Para as próximas, permita o acesso à localização no navegador.'); }
+    try { const em = new Date().toISOString(), gps = tipo === 'check_in' ? await localizar() : null; await comandar(o, tipo, { em, gps }); feito(tipo === 'check_in' ? 'Check-in feito' : 'A caminho'); if (tipo === 'check_in' && !gps) setAviso('Check-in feito sem localização. Para as próximas, permita o acesso à localização no navegador.'); }
     catch (x) { setErro((x as Error).message); } finally { setIndo(''); }
   };
   const fotos = async (l: FileList | null) => { setErro(''); setIndo('foto'); try { for (const a of l ?? []) await anexar(o, await reduzirFoto(a), 'foto', momento); } catch (x) { setErro((x as Error).message); } finally { setIndo(''); } };

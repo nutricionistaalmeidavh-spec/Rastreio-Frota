@@ -1,20 +1,59 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { LoaderCircle, X } from 'lucide-react';
+import { ImagePlus, Info as IconeInfo, LoaderCircle, X } from 'lucide-react';
 import type { Config, Status } from '../../core/config.ts';
 import { ErroApi } from './api.ts';
+import { abrirJanela } from './rota.ts';
 
 export function Dialogo({ titulo, aoFechar, children, largo }: { titulo: string; aoFechar: () => void; children: ReactNode; largo?: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null), id = useId();
+  const ref = useRef<HTMLDialogElement>(null), id = useId(), sujo = useRef(false), [perguntar, setPerguntar] = useState(false), pedir = useRef(() => {}), sair = useRef(() => {});
+  sair.current = () => {
+    const d = ref.current; if (!d || d.classList.contains('saindo')) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return aoFechar();
+    d.classList.add('saindo'); setTimeout(aoFechar, 150);
+  };
+  // X, Esc e o botão voltar do celular passam por aqui: nada digitado some sem perguntar. Sem campos na tela, já foi salvo.
+  pedir.current = () => { if (sujo.current && ref.current?.querySelector('input,textarea,select')) setPerguntar(true); else sair.current(); };
   // Antes dos efeitos dos filhos: quem mede a tela lá dentro precisa da janela já aberta.
-  useLayoutEffect(() => { ref.current?.showModal(); }, []);
+  useLayoutEffect(() => {
+    const d = ref.current!, mexeu = () => { sujo.current = true; }; d.showModal(); d.addEventListener('input', mexeu);
+    const soltar = abrirJanela({ pedirFechar: () => pedir.current() });
+    return () => { d.removeEventListener('input', mexeu); soltar(); };
+  }, []);
   // Vai para o fim da página: um formulário aberto dentro de outro não fica aninhado no HTML.
   return createPortal(
-    <dialog ref={ref} className={largo ? 'largo' : ''} aria-labelledby={id} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); aoFechar(); } }}>
-      <header className="dlg-topo"><h2 id={id}>{titulo}</h2><button type="button" className="icone" aria-label="Fechar" onClick={aoFechar}><X size={20} /></button></header>
+    <dialog ref={ref} className={largo ? 'largo' : ''} aria-labelledby={id} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); pedir.current(); } }} onClose={(e) => { if (e.target === ref.current) aoFechar(); }}>
+      <header className="dlg-topo"><h2 id={id}>{titulo}</h2><button type="button" className="icone" aria-label="Fechar" onClick={() => pedir.current()}><X size={20} /></button></header>
       {children}
+      {perguntar && <div className="descartar" role="alertdialog" aria-label="Descartar o que você preencheu?"><strong>Descartar o que você preencheu?</strong><div className="acoes"><Botao tipo="leve" onClick={() => sair.current()}>Descartar</Botao><Botao autoFocus onClick={() => setPerguntar(false)}>Continuar aqui</Botao></div></div>}
     </dialog>, document.body);
 }
+
+/** Explicação guardada atrás de um ícone. Abre com toque, fecha tocando fora ou com Esc. */
+export function Info({ sobre, children }: { sobre: string; children: ReactNode }) {
+  const bt = useRef<HTMLButtonElement>(null), cx = useRef<HTMLDivElement>(null), id = useId(), [aberto, setAberto] = useState(false);
+  const posicionar = () => {
+    const b = bt.current!.getBoundingClientRect(), c = cx.current!, l = Math.min(300, innerWidth - 24); c.style.width = `${l}px`;
+    c.style.left = `${Math.max(12, Math.min(innerWidth - l - 12, b.left + b.width / 2 - l / 2))}px`;
+    const h = c.offsetHeight; c.style.top = `${b.bottom + 6 + h > innerHeight - 12 ? Math.max(12, b.top - h - 6) : b.bottom + 6}px`;
+  };
+  useEffect(() => { if (!aberto) return; const f = () => cx.current?.hidePopover(); addEventListener('scroll', f, { passive: true, capture: true }); addEventListener('resize', f); return () => { removeEventListener('scroll', f, { capture: true }); removeEventListener('resize', f); }; }, [aberto]);
+  return <span className="info"><button ref={bt} type="button" className="icone" popoverTarget={id} aria-expanded={aberto} aria-label={`Saiba mais sobre ${sobre}`}><IconeInfo size={18} aria-hidden /></button>
+    <div ref={cx} id={id} popover="auto" className="info-caixa" onToggle={(e) => { const a = (e as unknown as { newState: string }).newState === 'open'; setAberto(a); if (a) posicionar(); }}>{children}</div></span>;
+}
+
+/** Aviso curto de que deu certo. */
+let mostrarFeito: ((t: string) => void) | null = null;
+export const feito = (texto: string) => { mostrarFeito?.(texto); navigator.vibrate?.(25); };
+export function Feitos() {
+  const [f, setF] = useState<{ texto: string; n: number } | null>(null), cx = useRef<HTMLDivElement>(null);
+  useEffect(() => { let n = 0; mostrarFeito = (texto) => setF({ texto, n: ++n }); return () => { mostrarFeito = null; }; }, []);
+  useEffect(() => { if (!f) return; try { cx.current?.showPopover(); } catch { /* já aberto */ } const t = setTimeout(() => setF(null), 2600); return () => clearTimeout(t); }, [f]);
+  return <div role="status" className="feito-area">{f && <div key={f.n} ref={cx} popover="manual" className="feito"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><circle cx="12" cy="12" r="10" /><path d="m7.5 12.5 3 3 6-6.5" /></svg>{f.texto}</div>}</div>;
+}
+
+/** Botão no lugar do seletor de arquivo do navegador. */
+export const Arquivo = ({ texto, icone, ...p }: { texto: string; icone?: ReactNode } & React.InputHTMLAttributes<HTMLInputElement>) => <label className="btn leve arquivo">{icone ?? <ImagePlus size={17} aria-hidden />}{texto}<input {...p} type="file" className="so-leitor" /></label>;
 
 /** Formulário com envio único, erros por campo e mensagem geral. */
 export function useEnvio(enviar: () => Promise<void>) {
@@ -56,10 +95,11 @@ export const Falhou = ({ erro, tentar }: { erro: string; tentar: () => void }) =
 export const Etiqueta = ({ status, config }: { status: Status; config: Config }) => <span className={`etiqueta s-${status}`}>{config.rotulos.status[status]}</span>;
 export const Prioridade = ({ p }: { p: string }) => p === 'normal' ? null : <span className={`prio ${p}`}>{p === 'alta' ? 'Alta' : 'Urgente'}</span>;
 
-export function Paginas({ total, pagina, tamanho, ir }: { total: number; pagina: number; tamanho: number; ir: (n: number) => void }) {
-  const ult = Math.max(1, Math.ceil(total / tamanho));
-  if (ult === 1) return null;
-  return <nav className="paginas" aria-label="Páginas"><Botao tipo="leve" disabled={pagina <= 1} onClick={() => ir(pagina - 1)}>Anterior</Botao><span>{pagina} de {ult}</span><Botao tipo="leve" disabled={pagina >= ult} onClick={() => ir(pagina + 1)}>Próxima</Botao></nav>;
+/** Páginas por continuação: `trilha` guarda por onde passou, para poder voltar. */
+export function Paginas({ trilha, proximo, ir }: { trilha: string[]; proximo: string | null; ir: (t: string[]) => void }) {
+  if (!trilha.length && !proximo) return null;
+  const mover = (t: string[]) => { ir(t); scrollTo({ top: 0 }); };
+  return <nav className="paginas" aria-label="Páginas"><Botao tipo="leve" disabled={!trilha.length} onClick={() => mover(trilha.slice(0, -1))}>Anterior</Botao><span>Página {trilha.length + 1}</span><Botao tipo="leve" disabled={!proximo} onClick={() => mover([...trilha, proximo!])}>Próxima</Botao></nav>;
 }
 
 // ---- Cor da empresa: garante leitura mesmo com cor clara ----
