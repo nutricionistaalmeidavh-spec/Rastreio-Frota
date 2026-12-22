@@ -47,7 +47,7 @@ test('monta, publica e republica um cliente pelo painel', { timeout: 240_000 }, 
     await p.goto(base);
 
     await b('Montar novo cliente').click(); await p.getByLabel('Nome da empresa').fill('Aurora Segurança'); await p.getByLabel('Plano').selectOption('Profissional'); await b('Criar e definir').click(); await p.getByRole('heading', { name: 'Aurora Segurança' }).waitFor();
-    await p.getByLabel('Onde instalar').selectOption('cliente'); await p.getByText('Ligue o montador à Cloudflare').waitFor(); await p.getByLabel('Código de acesso da Cloudflare').fill('errado'.padEnd(40, 'z')); await b('Ligar').click(); await p.getByText('não reconheceu esse acesso').waitFor();
+    await p.getByLabel('Como foi vendido').selectOption('cliente'); await p.getByText('Ligue o montador à Cloudflare').waitFor(); await p.getByLabel('Código de acesso da Cloudflare').fill('errado'.padEnd(40, 'z')); await b('Ligar').click(); await p.getByText('não reconheceu esse acesso').waitFor();
     await p.getByLabel('Código de acesso da Cloudflare').fill(TOKEN); await b('Ligar').click();
     await p.getByLabel('Cor principal').fill('#0f766e'); await p.getByLabel('Logo').setInputFiles('web/public/icone.png'); await previa.locator('.marca img').waitFor();
     await p.getByRole('tab', { name: 'Campos' }).click(); await b('Criar campo').click(); await p.getByLabel('Nome do campo').fill('Altura da instalação'); await b('Pronto').click(); await previa.getByText(/Altura da instalação/).waitFor();

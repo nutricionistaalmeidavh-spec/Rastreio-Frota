@@ -14,8 +14,8 @@ A instalação aparece sozinha em **Campo e Rastreio**, com versão e saúde.
 - **Expediente:** é do cliente. O horário que ele escolher continua valendo nas publicações seguintes.
 - **Código de acesso:** a mensagem fica no montador até o cliente criar a conta. **Trocar código** cancela o anterior.
 
-## Se o cliente quiser na conta dele
-Em **Onde instalar**, escolha **Na Cloudflare do próprio cliente**. Aí ele cria a conta, convida você como **Administrador** e ativa o **R2** se quiser fotos. Na primeira vez o montador pede um acesso da Cloudflare, que fica cifrado e serve para todas essas contas.
+## Assinatura ou venda
+Em **Como foi vendido**, **Assinatura** é o padrão: fica na Cloudflare da ArtiSys. Em **Venda**, o sistema e os dados ficam na Cloudflare do cliente. Aí ele cria a conta, convida você como **Administrador** e ativa o **R2** se quiser fotos. Na primeira vez o montador pede um acesso da Cloudflare, que fica cifrado e serve para todas essas contas.
 
 ## Como funciona por dentro
 `central/` é o Worker `artisys-campo-central`, sem endereço público. O painel de licenças (repo OBRANAMAOCOMERCIAL) confirma que é o proprietário e repassa o pedido por ligação interna. Ele guarda os clientes no banco próprio e o pacote da versão mais nova, gerado a cada merge na `main` por `scripts/empacotar.mjs`.
