@@ -5,7 +5,7 @@ import { normalizarEmail } from '../../core/senha.ts';
 import { agora, auditar, corpo, Falha, lerConfig, type C, type Ctx, type Usuario } from '../base.ts';
 import { aleatorio, hashSenha, iguais, sha256 } from '../seguranca.ts';
 
-const COOKIE = '__Host-sessao';
+export const COOKIE = '__Host-sessao';
 const DIAS = 14;
 export const derivada = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Senha inválida');
 export const email = z.string().trim().max(160).transform(normalizarEmail).pipe(z.email('E-mail inválido'));
@@ -38,15 +38,17 @@ export async function exigirSessao(c: C, next: () => Promise<void>) {
   if (!token) throw new Falha(401, 'Entre para continuar.');
   const hash = await sha256(token);
   const u = await c.env.DB.prepare(
-    `SELECT u.id, u.nome, u.email, u.perfil, u.equipe_id, u.trocar_senha FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
+    `SELECT u.id, u.nome, u.email, u.perfil, u.equipe_id, u.trocar_senha, s.suporte_id suporte FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
      WHERE s.id_hash = ? AND s.expira_em > ? AND u.ativo = 1`).bind(hash, agora()).first<Usuario>();
   if (!u) throw new Falha(401, 'Sua sessão terminou. Entre de novo.');
   c.set('usuario', u); c.set('sessao', hash);
   if (u.trocar_senha && !['/api/eu', '/api/senha', '/api/sair'].includes(c.req.path)) throw new Falha(403, 'Crie sua senha para continuar.', { codigo: 'TROCAR_SENHA' });
+  // Suporte não cria acessos nem mexe em senhas: senão o prazo não valeria nada.
+  if (u.suporte && c.req.method !== 'GET' && (/^\/api\/(usuarios|senha)/.test(c.req.path))) throw new Falha(403, 'O acesso de suporte não pode mexer em pessoas e senhas.');
   await next();
 }
 
-const temAdmin = async (db: D1Database) => !!(await db.prepare("SELECT 1 FROM usuarios WHERE perfil = 'admin' LIMIT 1").first());
+const temAdmin = async (db: D1Database) => !!(await db.prepare("SELECT 1 FROM usuarios WHERE perfil = 'admin' AND senha_hash <> 'sem-senha' LIMIT 1").first());
 
 export const publicas = new Hono<Ctx>()
   .get('/inicio', async (c) => {

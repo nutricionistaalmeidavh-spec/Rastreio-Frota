@@ -1,0 +1,52 @@
+# Manual de uso
+
+## Para o administrador
+
+**Primeiro dia**
+1. Abra o endereço enviado pela ArtiSys, informe o código de primeiro acesso e crie sua conta. O código serve uma vez só.
+2. Em **Personalizar**, coloque logo, cores, tipos de serviço e os campos da ordem.
+3. Em **Equipe**, adicione cada pessoa e passe a senha provisória. Ela troca no primeiro acesso.
+4. Em **Dados e suporte**, importe seus clientes por planilha CSV. Há um modelo para baixar, e você confere tudo antes de gravar.
+
+**No dia a dia**
+- **Ordens**: crie a ordem, escolha o cliente, o responsável, a data e a hora. A ordem aparece no celular do técnico.
+- **Agenda**: veja quem está com o quê. O sistema avisa quando dois horários da mesma pessoa se cruzam.
+- **Mapa**: última posição de quem está no expediente e trajeto do dia. "Sem sinal" quer dizer que o celular parou de enviar, não que a pessoa parou de trabalhar.
+- **Ordem concluída**: abra e baixe o PDF para enviar ao cliente.
+- **Relatórios**: totais do período, por responsável e por serviço, com planilha para baixar.
+
+**Localização da equipe**
+- O horário e os dias de rastreio ficam em **Personalizar**. Fora deles nada é gravado, salvo hora extra iniciada pela própria pessoa.
+- Em **Equipe**, baixe o **Termo de localização em PDF** de cada pessoa, recolha a assinatura e guarde. O texto é um modelo: peça para seu advogado ou contador revisar.
+
+**Backup**
+- É feito sozinho todo dia, com os 14 mais recentes guardados.
+- Baixe uma cópia por mês em **Dados e suporte** e guarde fora do sistema. O arquivo tem dados de clientes: guarde em lugar seguro.
+- Fotos e histórico de posições não entram no arquivo.
+
+**Suporte**: a ArtiSys só entra se você criar um link em **Acesso de suporte**. Ele tem prazo e pode ser encerrado a qualquer momento.
+
+## Para o técnico
+
+1. Abra o endereço no celular e entre com seu e-mail e a senha provisória. Toque no seu nome e em **Instalar no celular**.
+2. Em **Rastreio**, leia o aviso, toque em **Conectar este celular** e siga os 3 passos: instalar o Traccar Client, tocar em **Configurar o app** e ligar o rastreamento, permitindo a localização o tempo todo. No Android, deixe a bateria do app sem restrição.
+3. Em **Meu dia**, abra o atendimento: **Estou a caminho**, **Check-in** ao chegar, preencha, tire as fotos, colha a assinatura, **Check-out** e **Concluir atendimento**.
+
+**Sem internet?** Continue normalmente. Tudo fica no celular e sobe quando a conexão voltar, com o app aberto. Não saia da conta nem limpe os dados do navegador enquanto houver itens esperando envio.
+
+**Almoço ou assunto pessoal?** Em **Rastreio**, toque em **Pausar rastreio**. Nada é gravado até você retomar.
+
+## Roteiro do treinamento (cerca de 1 hora)
+1. Administrador: marca, equipe, importação e primeira ordem.
+2. Um técnico com Android e um com iPhone: instalar, conectar o rastreio e ver o primeiro sinal chegar.
+3. Atendimento completo em modo avião; religar a internet e conferir no painel.
+4. Pausar o rastreio e conferir no mapa que parou.
+5. PDF da ordem, relatório, cópia do backup e termos assinados.
+
+## Restaurar um backup (ArtiSys)
+O backup só entra em banco **vazio**, para nunca passar por cima de dados.
+1. Baixe a cópia em **Dados e suporte**.
+2. Crie um banco novo e troque `implantacao.d1Id` no arquivo do cliente.
+3. `export CLIENTE=<id> && npm run build && npm run publicar`
+4. `node scripts/restaurar.mjs backup-AAAA-MM-DD.json --remote`. O script confere a quantidade de registros de cada tabela.
+5. Mantenha o mesmo `SEGREDO_SENHAS`; com outro, ninguém entra. As fotos continuam no bucket e voltam a aparecer.

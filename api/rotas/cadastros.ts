@@ -33,7 +33,7 @@ export const equipe = new Hono<Ctx>().use(soAdmin)
   })
   .get('/usuarios', async (c) => {
     const r = await c.env.DB.prepare(
-      'SELECT u.id, u.nome, u.email, u.telefone, u.perfil, u.equipe_id, e.nome equipe, u.ativo FROM usuarios u LEFT JOIN equipes e ON e.id = u.equipe_id ORDER BY u.ativo DESC, u.nome').all();
+      'SELECT u.id, u.nome, u.email, u.telefone, u.perfil, u.equipe_id, e.nome equipe, u.ativo FROM usuarios u LEFT JOIN equipes e ON e.id = u.equipe_id WHERE u.senha_hash <> \'sem-senha\' ORDER BY u.ativo DESC, u.nome').all();
     return c.json(r.results);
   })
   .post('/usuarios', async (c) => {

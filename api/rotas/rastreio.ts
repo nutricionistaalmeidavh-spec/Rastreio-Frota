@@ -32,8 +32,8 @@ export const gps = new Hono<Ctx>().on(['GET', 'POST'], '/gps', async (c) => {
     const primeira = Math.min(...ps.map((x) => Date.parse(x.em)));
     const aj = (await ajustesDesde(db, d.usuario_id, antes(24 * 3600e3, primeira)).all<Ajuste>()).results;
     // Fora do expediente a posição é descartada aqui, sem gravar em lugar nenhum. O aparelho recebe OK para não reenviar.
-    for (const x of ps) if (['expediente', 'extra'].includes(situacao(r, new Date(x.em), aj)))
-      lote.push(db.prepare('INSERT INTO posicoes (usuario_id, em, lat, lng, velocidade, precisao, bateria) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING').bind(d.usuario_id, x.em, x.lat, x.lng, x.velocidade, x.precisao, x.bateria));
+    const valem = ps.filter((x) => ['expediente', 'extra'].includes(situacao(r, new Date(x.em), aj)));
+    if (valem.length) lote.push(db.prepare(`INSERT INTO posicoes (usuario_id, em, lat, lng, velocidade, precisao, bateria) SELECT ?, value ->> 'em', value ->> 'lat', value ->> 'lng', value ->> 'velocidade', value ->> 'precisao', value ->> 'bateria' FROM json_each(?) WHERE true ON CONFLICT DO NOTHING`).bind(d.usuario_id, JSON.stringify(valem)));
   }
   if (!d.ultimo_sinal_em || d.ultimo_sinal_em < antes(5 * 60e3)) lote.push(db.prepare('UPDATE dispositivos SET ultimo_sinal_em = ? WHERE id = ?').bind(agora(), d.id));
   if (lote.length) await db.batch(lote);

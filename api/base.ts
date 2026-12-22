@@ -4,8 +4,8 @@ import arquivo from '../gerado/config.json';
 import { configSchema, type Config } from '../core/config.ts';
 import type { Perfil } from '../core/ordens.ts';
 
-export type Env = { DB: D1Database; ASSETS: Fetcher; FOTOS?: R2Bucket; CODIGO_PRIMEIRO_ACESSO?: string; SEGREDO_SENHAS?: string };
-export type Usuario = { id: string; nome: string; email: string; perfil: Perfil; equipe_id: string | null; trocar_senha: number };
+export type Env = { DB: D1Database; ASSETS: Fetcher; FOTOS?: R2Bucket; CODIGO_PRIMEIRO_ACESSO?: string; SEGREDO_SENHAS?: string; CENTRAL_URL?: string };
+export type Usuario = { id: string; nome: string; email: string; perfil: Perfil; equipe_id: string | null; trocar_senha: number; suporte?: string | null };
 export type Ctx = { Bindings: Env; Variables: { usuario: Usuario; sessao: string } };
 export type C = Context<Ctx>;
 
@@ -16,8 +16,12 @@ export class Falha extends Error {
 
 export const agora = () => new Date().toISOString();
 export const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-/** LIKE seguro: escapa curingas digitados pela pessoa. */
-export const curinga = (s: string) => `%${semAcento(s).replace(/[\\%_]/g, '\\$&')}%`;
+/** LIKE seguro: escapa curingas digitados pela pessoa e respeita o limite de 50 bytes por padrão do D1. */
+export const curinga = (s: string) => {
+  let r = ''; const tam = (x: string) => new TextEncoder().encode(x).length;
+  for (const l of semAcento(s)) { const p = r + l.replace(/[\\%_]/g, '\\$&'); if (tam(p) > 48) break; r = p; }
+  return `%${r}%`;
+};
 
 export const id = z.uuid('Identificador inválido');
 export const opcional = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);

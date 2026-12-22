@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, Plus } from 'lucide-react';
+import { Copy, FileText, Plus } from 'lucide-react';
 import { derivarSenha } from '../../../core/senha.ts';
 import { api, useDados } from '../api.ts';
 import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, useEnvio } from '../ui.tsx';
@@ -23,7 +23,7 @@ function FormPessoa({ s, atual, equipes, aoFechar, mudou }: { s: Sessao; atual?:
   };
   const { ocupado, erro, submeter } = useEnvio(() => salvar(atual ? !!atual.ativo : true)), des = useEnvio(() => salvar(!atual?.ativo));
   const nova = useEnvio(async () => { const p = provisoria(); await api(`/usuarios/${id}/senha`, 'POST', { senha: await derivarSenha(f.email, p) }); setSenha(p); });
-  const e = erro ?? des.erro ?? nova.erro;
+  const e = erro ?? des.erro ?? nova.erro, termo = useEnvio(async () => { await (await import('../pdf.ts')).pdfTermo(atual.nome, s.config); });
   return (
     <Dialogo titulo={senha ? 'Acesso criado' : atual ? atual.nome : 'Adicionar pessoa'} aoFechar={aoFechar}>
       {senha ? <SenhaPronta nome={f.nome} email={f.email} senha={senha} /> : <form className="form" onSubmit={submeter}><div className="grade">
@@ -32,7 +32,7 @@ function FormPessoa({ s, atual, equipes, aoFechar, mudou }: { s: Sessao; atual?:
         <Campo rotulo="Telefone">{(p) => <input {...p} type="tel" value={f.telefone} onChange={m('telefone')} />}</Campo>
         <Campo rotulo="Acesso">{(p) => <select {...p} disabled={eu} value={f.perfil} onChange={m('perfil')}><option value="tecnico">{s.config.rotulos.tecnico}</option><option value="admin">Administrador</option></select>}</Campo>
         <Campo rotulo="Equipe">{(p) => <select {...p} value={f.equipe_id} onChange={m('equipe_id')}><option value="">Sem equipe</option>{equipes.filter((x) => x.ativo || x.id === f.equipe_id).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>}</Campo>
-      </div>{e && <Alerta>{e.message}</Alerta>}
+      </div>{atual && s.config.rastreio.ativo && <Botao tipo="leve" ocupado={termo.ocupado} onClick={() => termo.submeter()}><FileText size={16} />Termo de localização em PDF</Botao>}{(e ?? termo.erro) && <Alerta>{(e ?? termo.erro)!.message}</Alerta>}
         <div className="acoes fixas">{atual && !eu && <><Botao tipo="leve" ocupado={des.ocupado} onClick={() => des.submeter()}>{atual.ativo ? 'Desativar' : 'Reativar'}</Botao><Botao tipo="leve" ocupado={nova.ocupado} onClick={() => nova.submeter()}>Gerar nova senha</Botao></>}<Botao type="submit" ocupado={ocupado}>Salvar</Botao></div></form>}
     </Dialogo>
   );

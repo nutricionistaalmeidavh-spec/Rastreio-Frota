@@ -1,21 +1,21 @@
 // Fluxo completo no navegador, com dados fictícios. Precisa do Chrome instalado. Rode "npm run build" antes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium, type Page } from 'playwright-core';
 import { CODIGO, subir } from './apoio.ts';
 
 const PASTA = 'test-results'; mkdirSync(PASTA, { recursive: true });
 const semRolagemLateral = async (p: Page, onde: string) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `rolagem lateral em ${onde}`);
 
-test('da primeira conta à OS concluída', { timeout: 240_000 }, async () => {
+test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
   const s = await subir(8795), nav = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
   try {
     const ctx = await nav.newContext({ viewport: { width: 1360, height: 860 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' }), p = await ctx.newPage(), erros: string[] = [];
     p.setDefaultTimeout(10_000);
     // O servidor de mapas é de fora: aqui entra um estilo mínimo, com a mesma política de segurança valendo.
     await ctx.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: { version: 8, sources: {}, layers: [{ id: 'f', type: 'background', paint: { 'background-color': '#dfe8d8' } }] }, headers: { 'access-control-allow-origin': '*' } })); p.on('pageerror', (e) => erros.push(e.message));
-    p.on('console', (m) => { if (m.type() === 'error' && !/status of (400|401|409)/.test(m.text())) erros.push(m.text()); });
+    p.on('console', (m) => { if (m.type() === 'error' && !/status of (400|401|403|409)/.test(m.text())) erros.push(m.text()); });
     const foto = (n: string) => p.screenshot({ path: `${PASTA}/${n}.png` }), b = (n: string | RegExp) => p.getByRole('button', { name: n });
     await p.goto(s.base);
     await p.getByLabel('Código de primeiro acesso').fill(CODIGO); await p.getByLabel('Seu nome').fill('Helena Prado'); await p.getByLabel('E-mail').fill('helena@exemplo.com');
@@ -85,9 +85,20 @@ test('da primeira conta à OS concluída', { timeout: 240_000 }, async () => {
     await p.getByRole('link', { name: 'Mapa' }).click(); await p.getByRole('button', { name: /Rafael Nunes, ao vivo/ }).click(); await p.getByText('72%').waitFor();
     await p.getByLabel('Trajeto do dia').fill(dia); await p.getByText(/km aproximados/).waitFor(); await p.getByLabel('Início do trajeto').waitFor(); await p.waitForTimeout(900); await foto('13-mapa-trajeto');
 
+    // Entrega: PDF, termo, relatório, planilha, importação, backup e suporte.
+    const baixou = async (clique: () => Promise<void>) => { const [d] = await Promise.all([p.waitForEvent('download'), clique()]); const c = `${PASTA}/${d.suggestedFilename()}`; await d.saveAs(c); return c; };
+    await p.goto(`${s.base}/ordens`); await p.getByLabel('Situação').selectOption(''); await p.locator('.linha', { hasText: '#1' }).click();
+    const os = await baixou(() => b('Gerar PDF').click()); assert.match(os, /OS-1-Mercado-Aurora\.pdf$/); assert.ok(readFileSync(os).length > 8000);
+    await p.getByRole('link', { name: 'Equipe' }).click(); await b(/Rafael Nunes/).click(); await baixou(() => b('Termo de localização em PDF').click()); await b('Fechar').click();
+    await p.getByRole('link', { name: 'Relatórios' }).click(); await p.locator('.tabela').getByText('Rafael Nunes').waitFor(); await foto('15-relatorios'); const plan = readFileSync(await baixou(() => b('Baixar planilha').click()), 'utf8'); assert.match(plan, /Mercado Aurora/); assert.match(plan, /Quantidade de câmeras/);
+    await p.getByRole('link', { name: 'Dados e suporte' }).click(); await b('Fazer backup agora').click(); await p.getByText(/Último:/).first().waitFor(); await foto('16-dados');
+    await b('Importar').click(); await p.getByLabel('Arquivo CSV').setInputFiles({ name: 'lista.csv', mimeType: 'text/csv', buffer: Buffer.from('Cliente;Celular;Rua;Cidade\r\nFarmácia Boa Vista;16 98888-0000;"Av. Central, 50; loja 2";Franca\r\n;1;;\r\nMercado Aurora;(16) 3333-0000;;', 'latin1') });
+    await p.getByText('2 prontos para importar.').waitFor(); await p.getByText('Sem nome').waitFor(); await foto('17-importar'); await p.getByRole('dialog').getByRole('button', { name: 'Importar' }).click(); await p.getByText('1 cadastro importado.').waitFor(); await p.getByText(/1 já existiam/).waitFor(); await b('Concluir').click();
+    await b('Autorizar').click(); const convite = await p.locator('pre').innerText(), sup = await (await nav.newContext({ locale: 'pt-BR' })).newPage(); await sup.goto(convite); await sup.getByText('Acesso de suporte ArtiSys').waitFor(); assert.ok(!sup.url().includes('#')); await b('Encerrar acesso agora').click(); await p.getByText('Há um acesso autorizado').waitFor({ state: 'detached' }); await sup.reload(); await sup.getByRole('heading', { name: 'Entrar' }).waitFor();
+
     // Administrador no celular: todas as telas cabem.
     await p.setViewportSize({ width: 390, height: 844 });
-    for (const r of ['/', '/ordens', '/agenda', '/clientes', '/equipe', '/personalizar', '/mapa', '/campo', '/rastreio']) { await p.goto(s.base + r); await p.locator('#conteudo h1').waitFor(); await semRolagemLateral(p, r); }
+    for (const r of ['/', '/ordens', '/agenda', '/clientes', '/equipe', '/personalizar', '/mapa', '/campo', '/rastreio', '/relatorios', '/dados']) { await p.goto(s.base + r); await p.locator('#conteudo h1').waitFor(); await semRolagemLateral(p, r); }
     await p.goto(s.base); await b('Mais').click(); await p.getByRole('button', { name: 'Personalizar' }).click(); await p.locator('h1', { hasText: 'Personalizar' }).waitFor(); await foto('14-celular-personalizar');
     assert.deepEqual(erros, []);
   } catch (e) { for (const [i, c] of nav.contexts().entries()) for (const pg of c.pages()) await pg.screenshot({ path: `${PASTA}/falha-${i}.png` }); throw e;

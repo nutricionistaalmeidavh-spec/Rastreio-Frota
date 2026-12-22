@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { aplicarPersonalizacao, configSchema } from '../core/config.ts';
+import { lerCsv, montarCsv } from '../web/src/csv.ts';
 import { situacao, distanciaTrajeto, lerTraccar } from '../core/rastreio.ts';
 import { proximosStatus, validarDados } from '../core/ordens.ts';
 
@@ -54,4 +55,10 @@ test('leitura do GPS ignora lixo e o trajeto ignora tremor parado', () => {
   assert.equal(q('id=a&location=1,2&timestamp=2026-12-01 10:00:00')[0]!.em, '2026-12-01T10:00:00.000Z');
   const p = (lat: number) => ({ em: '', lat, lng: 0, velocidade: null, precisao: 5, bateria: null });
   assert.equal(distanciaTrajeto([p(1), p(1.00005), p(1), p(1.0001)]), 0); assert.ok(Math.abs(distanciaTrajeto([p(1), p(1.01)]) - 1112) < 2);
+});
+
+test('planilha vai e volta sem perder nada e não deixa passar fórmula', () => {
+  const l = [['A; "b"', 'linha\n2'], ['=1+1', '+55 (16) 99999-0000'], ['-cmd|x', '1,5']];
+  assert.deepEqual(lerCsv(montarCsv(['x', 'y'], l)), [['x', 'y'], l[0], ["'=1+1", '+55 (16) 99999-0000'], ["'-cmd|x", '1,5']]);
+  assert.deepEqual(lerCsv('nome,tel\nAna,1\n\n'), [['nome', 'tel'], ['Ana', '1']]);
 });

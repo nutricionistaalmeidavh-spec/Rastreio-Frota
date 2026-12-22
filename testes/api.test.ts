@@ -1,5 +1,10 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { derivarSenha } from '../core/senha.ts';
 import { CODIGO, cliente, subir } from './apoio.ts';
 
@@ -9,8 +14,11 @@ const ids = { cli: u(), loc: u(), cli2: u(), tec: u(), outro: u(), eq: u(), os: 
 const A = 'dona@exemplo.com', SA = 'senha-forte-da-dona', T = 'tecnico@exemplo.com', ST = 'provisoria-12345', ST2 = 'senha-nova-tecnico';
 const os = (x: object = {}) => ({ id: u(), cliente_id: ids.cli, local_id: ids.loc, tipo: 'instalacao', dados: {}, ...x });
 
-before(async () => { s = await subir(8791); adm = cliente(s.base); tec = cliente(s.base); outro = cliente(s.base); }, { timeout: 120_000 });
-after(() => s?.parar());
+const central = { recebidos: [] as any[], servidor: null as Server | null };
+before(async () => {
+  central.servidor = createServer((q, r) => { let t = ''; q.on('data', (d) => (t += d)); q.on('end', () => { const ok = q.headers.authorization?.endsWith('b'.repeat(48)); if (ok) central.recebidos.push(JSON.parse(t)); r.writeHead(ok ? 200 : 401).end('{}'); }); }).listen(8799);
+  s = await subir(8791); adm = cliente(s.base); tec = cliente(s.base); outro = cliente(s.base); }, { timeout: 120_000 });
+after(() => { s?.parar(); central.servidor?.close(); });
 
 test('primeiro acesso exige o código, cria um só administrador e depois fecha', async () => {
   const d = { nome: 'Dona', email: ' Dona@Exemplo.com ', senha: await derivarSenha(A, SA) };
@@ -188,4 +196,56 @@ test('trava depois de muitas senhas erradas', async () => {
   const x = cliente(s.base); let ultimo = 0;
   for (let i = 0; i < 9; i++) ultimo = (await x.chamar('POST', '/entrar', { email: T, senha: 'A'.repeat(43) })).status;
   assert.equal(ultimo, 429);
+});
+
+test('relatório e exportação contam o que aconteceu no período', async () => {
+  const p = `de=${new Date(Date.now() - 864e5).toISOString()}&ate=${new Date(Date.now() + 864e5).toISOString()}`;
+  const r = (await adm.chamar('GET', `/relatorio?${p}`)).corpo;
+  assert.ok(r.geral.criadas >= 8); assert.ok(r.geral.concluidas >= 1); assert.equal(r.porResponsavel.reduce((s: number, x: any) => s + x.concluidas, 0), r.geral.concluidas); assert.equal(r.porResponsavel[0].nome, 'Técnico Um');
+  assert.equal((await adm.chamar('GET', '/relatorio?de=2020-01-01T00:00:00Z&ate=2026-01-01T00:00:00Z')).status, 400);
+  assert.equal((await adm.chamar('GET', `/exportar/ordens?${p}`)).corpo.itens.length, r.geral.criadas);
+  for (const x of ['/relatorio', '/exportar/ordens', '/exportar/clientes', '/backup', '/suporte', '/central']) assert.equal((await tec.chamar('GET', x)).status === 403 || (await tec.chamar('GET', x)).status === 429, true, x);
+});
+
+test('importação acha repetidos, aceita reenvio e busca longa não quebra', async () => {
+  const l = (nome: string, x = {}) => ({ id: u(), localId: u(), nome, ...x });
+  const itens = [l('PADARIA SÃO JOÃO'.toLowerCase().replace('padaria são joão', 'Padaria São João'), { telefone: '16 99999-0000' }), l("D'Ávila Ltda", { documento: '12.345.678/0001-90', endereco: 'Rua C, 5', cidade: 'Franca' }), l('Condomínio de nome bem comprido para passar do limite de busca')];
+  const a = (await adm.chamar('POST', '/importar/clientes', { itens })).corpo; assert.equal(a.importados, 2); assert.deepEqual(a.repetidos, [itens[0]!.id]);
+  await adm.chamar('POST', '/importar/clientes', { itens }); assert.equal((await adm.chamar('GET', "/clientes?busca=d'avila")).corpo.total, 1);
+  assert.equal((await adm.chamar('POST', '/importar/clientes', { itens: [l('Outro nome', { documento: '12345678000190' })] })).corpo.importados, 0);
+  assert.equal((await adm.chamar('GET', `/clientes?busca=${encodeURIComponent('Condomínio de nome bem comprido para passar do limite de busca')}`)).corpo.total, 1);
+  const c = (await adm.chamar('GET', "/clientes?busca=d'avila")).corpo.itens[0]; assert.equal((await adm.chamar('GET', `/clientes/${c.id}`)).corpo.locais[0].endereco, 'Rua C, 5');
+});
+
+test('backup baixado volta inteiro em um banco vazio', async () => {
+  let r = (await adm.chamar('POST', '/backup', {})).corpo; for (let i = 0; !r.pronto && i < 20; i++) r = (await adm.chamar('POST', '/backup', { continuar: true })).corpo;
+  assert.ok(r.pronto); const lista = (await adm.chamar('GET', '/backup')).corpo.lista; assert.equal(lista.length, 1);
+  const indice = (await adm.chamar('GET', `/backup/${r.dia}/indice.json`)).corpo, tabelas: Record<string, any[]> = {};
+  for (const x of indice.partes) tabelas[x.tabela] = [...(tabelas[x.tabela] ?? []), ...(await adm.chamar('GET', `/backup/${r.dia}/${x.nome}`)).corpo];
+  const pasta = mkdtempSync(join(tmpdir(), 'volta-')), arq = join(pasta, 'b.json'); writeFileSync(arq, JSON.stringify({ ...indice, tabelas }));
+  const roda = (cmd: string[]) => spawnSync(cmd[0]!, cmd.slice(1), { encoding: 'utf8', env: { ...process.env, CI: '1' } });
+  roda(['npx', 'wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', '--config', 'wrangler.gerado.json', '--persist-to', pasta]);
+  const v = roda(['node', 'scripts/restaurar.mjs', arq, '--local', '--persist-to', pasta]); assert.equal(v.status, 0, v.stderr); assert.match(v.stdout, /Restaurado: \d+ registros conferidos/);
+  assert.equal(roda(['node', 'scripts/restaurar.mjs', arq, '--local', '--persist-to', pasta]).status, 1, 'não escreve por cima de dados');
+  // O sistema sobe sobre o banco restaurado e a pessoa entra com a mesma senha.
+  const s2 = await subir(8797, { pasta }), a2 = cliente(s2.base);
+  try { assert.equal((await a2.entrar(A, SA)).status, 200); const o = (await a2.chamar('GET', `/ordens/${ids.os}`)).corpo; assert.equal(o.dados.qtd_cameras, 8); assert.equal(o.cliente, 'Padaria São João'); } finally { s2.parar(); }
+});
+
+test('suporte entra só com autorização, com limites, e sai quando o cliente quer', async () => {
+  const x = cliente(s.base); assert.equal((await x.chamar('POST', '/suporte/entrar', { token: '0'.repeat(48) })).status, 403);
+  const a = (await adm.chamar('POST', '/suporte', { horas: 1 })).corpo, token = a.link.split('#')[1];
+  assert.equal((await x.chamar('POST', '/suporte/entrar', { token })).status, 200); assert.equal((await x.chamar('GET', '/ordens')).status, 200);
+  for (const [m, r, c] of [['POST', '/usuarios', {}], ['POST', `/usuarios/${ids.tec}/senha`, {}], ['POST', '/suporte', { horas: 72 }], ['GET', '/exportar/clientes'], ['PUT', '/central', {}]] as const) assert.equal((await x.chamar(m, r, c)).status, 403, r);
+  assert.ok(!(await adm.chamar('GET', '/usuarios')).corpo.some((p: any) => p.nome === 'Suporte ArtiSys'));
+  await adm.chamar('DELETE', '/suporte'); assert.equal((await x.chamar('GET', '/ordens')).status, 401); assert.equal((await x.chamar('POST', '/suporte/entrar', { token })).status, 403);
+});
+
+test('Central recebe só números e a chave errada não fica gravada', async () => {
+  const boa = `campo_${'a'.repeat(32)}_${'b'.repeat(48)}`, ruim = `campo_${'a'.repeat(32)}_${'c'.repeat(48)}`;
+  assert.equal((await adm.chamar('PUT', '/central', { chave: ruim })).status, 400); assert.equal((await adm.chamar('GET', '/central')).corpo.ligada, false);
+  assert.equal((await adm.chamar('PUT', '/central', { chave: boa })).status, 200);
+  const g = (await adm.chamar('GET', '/central')).corpo; assert.equal(g.ligada, true); assert.ok(!JSON.stringify(g).includes(boa));
+  const e = central.recebidos.at(-1); assert.deepEqual(Object.keys(e).sort(), ['aparelhos', 'arquivosBytes', 'backupEm', 'bancoBytes', 'em', 'nicho', 'ordens30d', 'posicoes24h', 'url', 'usuarios', 'versao']);
+  const antes = central.recebidos.length; await fetch(`${s.base}/cdn-cgi/handler/scheduled?cron=17+*+*+*+*`); await new Promise((r) => setTimeout(r, 800)); assert.equal(central.recebidos.length, antes + 1, 'a rotina de hora em hora envia');
 });

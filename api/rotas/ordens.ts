@@ -138,7 +138,7 @@ export const ordens = new Hono<Ctx>()
   })
   .get('/responsaveis', soAdmin, async (c) => {
     const [p, e] = await c.env.DB.batch<any>([
-      c.env.DB.prepare('SELECT id, nome, perfil, equipe_id FROM usuarios WHERE ativo = 1 ORDER BY nome'),
+      c.env.DB.prepare('SELECT id, nome, perfil, equipe_id FROM usuarios WHERE ativo = 1 AND senha_hash <> \'sem-senha\' ORDER BY nome'),
       c.env.DB.prepare('SELECT id, nome FROM equipes WHERE ativo = 1 ORDER BY nome'),
     ]);
     return c.json({ pessoas: p!.results, equipes: e!.results });
