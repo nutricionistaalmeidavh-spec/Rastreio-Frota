@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { agora, auditar, corpo, curinga, Falha, id, opcional, pagina, semAcento, soAdmin, type Ctx } from '../base.ts';
+import { agora, auditar, corpo, curinga, Falha, fatiar, id, opcional, semAcento, soAdmin, tamanhoPagina, type Ctx } from '../base.ts';
 import { aleatorio, hashSenha } from '../seguranca.ts';
 import { derivada, email } from './acesso.ts';
 
@@ -82,13 +82,10 @@ const buscaCliente = (d: z.infer<typeof cliente>) => semAcento([d.nome, d.docume
 
 export const clientes = new Hono<Ctx>().use(soAdmin)
   .get('/', async (c) => {
-    const p = pagina(c), q = c.req.query('busca')?.trim(), ativo = c.req.query('arquivados') === '1' ? 0 : 1;
-    const onde = `ativo = ?${q ? " AND busca LIKE ? ESCAPE '\\'" : ''}`, args = [ativo, ...(q ? [curinga(q)] : [])];
-    const [l, t] = await c.env.DB.batch<any>([
-      c.env.DB.prepare(`SELECT id, nome, documento, telefone, email, ativo FROM clientes WHERE ${onde} ORDER BY nome LIMIT ? OFFSET ?`).bind(...args, p.tamanho, p.pular),
-      c.env.DB.prepare(`SELECT COUNT(*) n FROM clientes WHERE ${onde}`).bind(...args),
-    ]);
-    return c.json({ itens: l!.results, total: t!.results[0].n, pagina: p.n, tamanho: p.tamanho });
+    const n = tamanhoPagina(c), q = c.req.query('busca')?.trim(), ativo = c.req.query('arquivados') === '1' ? 0 : 1, [id0, ...nome0] = (c.req.query('depois') ?? '').split('|');
+    const r = await c.env.DB.prepare(`SELECT id, nome, telefone, email, ativo FROM clientes WHERE ativo = ?${q ? " AND busca LIKE ? ESCAPE '\\'" : ''}${id0 ? ' AND (nome, id) > (?, ?)' : ''} ORDER BY nome, id LIMIT ?`)
+      .bind(ativo, ...(q ? [curinga(q)] : []), ...(id0 ? [nome0.join('|'), id0] : []), n + 1).all<any>();
+    return c.json(fatiar(r.results, n, (x) => `${x.id}|${x.nome}`));
   })
   .get('/:id', async (c) => {
     const alvo = c.req.param('id');

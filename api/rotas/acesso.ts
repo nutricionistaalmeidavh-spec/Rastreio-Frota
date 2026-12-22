@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { normalizarEmail } from '../../core/senha.ts';
-import { agora, auditar, corpo, Falha, lerConfig, type C, type Ctx, type Usuario } from '../base.ts';
+import { agora, auditar, corpo, Falha, lerConfig, semIcone, type C, type Ctx, type Usuario } from '../base.ts';
 import { aleatorio, hashSenha, iguais, sha256 } from '../seguranca.ts';
 
 export const COOKIE = '__Host-sessao';
@@ -92,7 +92,10 @@ export const publicas = new Hono<Ctx>()
 export const conta = new Hono<Ctx>()
   .get('/eu', async (c) => {
     const { config, revisao } = await lerConfig(c.env.DB);
-    return c.json({ usuario: c.get('usuario'), config, revisaoConfig: revisao });
+    const u = c.get('usuario');
+    // Quem administra e também vai a campo: tem celular conectado.
+    const cel = u.perfil === 'admin' && !!(await c.env.DB.prepare('SELECT 1 FROM dispositivos WHERE usuario_id = ? AND ativo = 1').bind(u.id).first());
+    return c.json({ usuario: u, config: semIcone(config), revisaoConfig: revisao, celularConectado: cel });
   })
   .post('/sair', async (c) => {
     await c.env.DB.prepare('DELETE FROM sessoes WHERE id_hash = ?').bind(c.get('sessao')).run();

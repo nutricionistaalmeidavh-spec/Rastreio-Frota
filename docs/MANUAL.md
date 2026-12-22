@@ -9,14 +9,16 @@
 4. Em **Dados e suporte**, importe seus clientes por planilha CSV. Há um modelo para baixar, e você confere tudo antes de gravar.
 
 **No dia a dia**
+- O ícone **ⓘ** ao lado de um título explica aquela parte.
+- No **Início**, toque nos números ou no aviso de atraso para abrir a lista já filtrada.
 - **Ordens**: crie a ordem, escolha o cliente, o responsável, a data e a hora. A ordem aparece no celular do técnico.
 - **Agenda**: veja quem está com o quê. O sistema avisa quando dois horários da mesma pessoa se cruzam.
 - **Mapa**: última posição de quem está no expediente e trajeto do dia. "Sem sinal" quer dizer que o celular parou de enviar, não que a pessoa parou de trabalhar.
-- **Ordem concluída**: abra e baixe o PDF para enviar ao cliente.
+- **Ordem concluída**: abra e toque em **Gerar PDF** para enviar ao cliente. Reabrir e cancelar ficam em **Mais ações**.
 - **Relatórios**: totais do período, por responsável e por serviço, com planilha para baixar.
 
 **Localização da equipe**
-- O horário e os dias de rastreio ficam em **Personalizar**. Fora deles nada é gravado, salvo hora extra iniciada pela própria pessoa.
+- O horário e os dias de rastreio ficam em **Personalizar**, aba **Rastreio**. Fora deles nada é gravado, salvo hora extra iniciada pela própria pessoa.
 - Em **Equipe**, baixe o **Termo de localização em PDF** de cada pessoa, recolha a assinatura e guarde. O texto é um modelo: peça para seu advogado ou contador revisar.
 
 **Cópia dos dados**

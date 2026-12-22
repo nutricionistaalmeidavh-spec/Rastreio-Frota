@@ -4,7 +4,7 @@ import { aplicarComando, juntarDados, type Comando, type Gps, type TipoComando }
 import { api, ErroApi } from '../api.ts';
 import { gravar, ler, lerFila, pedir, type ItemFila } from './banco.ts';
 
-export type Pacote = { em: string; usuario: { id: string; nome: string }; config: Config; comFotos: boolean; ordens: any[] };
+export type Pacote = { em: string; usuario: { id: string; nome: string }; config: Config; comFotos: boolean; ordens: any[]; cortado?: boolean; marcaConfig?: string; marcaOrdens?: string };
 type Estado = { pacote: Pacote | null; fila: ItemFila[]; situacao: 'ok' | 'enviando' | 'sem_internet'; carregado: boolean; erro: string | null };
 
 let estado: Estado = { pacote: null, fila: [], situacao: 'ok', carregado: false, erro: null }, usuario = '', rodando = false, denovo = false;
@@ -49,7 +49,7 @@ export async function sincronizar() {
             : await api(`/ordens/${item.ordemId}/anexos/${item.anexo.id}?${new URLSearchParams({ tipo: item.anexo.tipo, em: item.anexo.criado_em, ...(item.anexo.momento ? { momento: item.anexo.momento } : {}), ...(item.anexo.legenda ? { legenda: item.anexo.legenda } : {}) })}`, 'PUT', item.arquivo);
           await gravar(async (g, f) => {
             const p = await pedir<Pacote | undefined>(g.get('pacote'));
-            if (p) g.put({ ...p, ordens: p.ordens.map((o) => (o.id === item.ordemId ? { ...o, ...nova } : o)) }, 'pacote');
+            if (p) g.put({ ...p, marcaOrdens: undefined, ordens: p.ordens.map((o) => (o.id === item.ordemId ? { ...o, ...nova } : o)) }, 'pacote');
             f.delete(item.seq!);
           });
         } catch (e) {
@@ -59,8 +59,10 @@ export async function sincronizar() {
         }
         await avisar();
       }
-      const p = await api<Pacote>('/campo');
-      if (usuario === dono) { await gravar((g) => { g.put(p, 'pacote'); }); await avisar(); }
+      // Diz o que já tem guardado; o servidor devolve só o que mudou.
+      const tem = estado.pacote?.usuario.id === dono ? estado.pacote : null;
+      const p = await api<Partial<Pacote>>(`/campo?${new URLSearchParams({ config: tem?.marcaConfig ?? '', ordens: tem?.marcaOrdens ?? '' })}`);
+      if (usuario === dono) { await gravar((g) => { g.put({ ...(tem ?? {}), ...p }, 'pacote'); }); await avisar(); }
       mudar({ situacao: 'ok', erro: null });
     });
     if (estado.situacao === 'enviando') mudar({ situacao: 'ok' });

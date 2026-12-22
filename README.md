@@ -25,6 +25,7 @@ npm ci
 npm run dev          # CLIENTE=demo por padrão
 npm test             # regras e API, com banco real local
 npm run test:tela    # fluxo completo no Chrome
+npm run test:volume  # três anos de dados: teto de linhas lidas por tela
 ```
 
 ## App do técnico e rastreio
@@ -33,6 +34,12 @@ npm run test:tela    # fluxo completo no Chrome
 - O Traccar Client oficial envia para `/api/gps`. Quem decide se grava é o horário da posição, no fuso da empresa.
 - Volume: uma posição por minuto em 10 h dá cerca de 600 requisições por pessoa por dia.
 - O fundo do mapa vem do OpenFreeMap. Se ele cair, pontos e trajeto continuam aparecendo.
+
+## Banco e consultas
+- O plano grátis do D1 conta linha lida, não consulta. Toda lista usa índice e continua de onde parou (`depois`), sem contar a tabela. `npm run test:volume` reprova quem voltar a percorrer tudo.
+- O celular do técnico manda as marcas do que já tem em `/api/campo` e só recebe o que mudou.
+- A busca de ordens usa `ordens_busca` (FTS5), mantida por gatilhos. Tabela virtual não entra em `wrangler d1 export`; use a cópia do painel ou o Time Travel.
+- Agenda e app do técnico têm limite e avisam quando ele corta algo.
 
 ## Cópia, suporte e Central
 - A rotina roda de hora em hora: às 6h UTC limpa posições vencidas; em todas envia o sinal. Não há backup automático: o administrador faz a cópia pelo botão.

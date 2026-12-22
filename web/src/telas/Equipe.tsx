@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Copy, FileText, Plus } from 'lucide-react';
 import { derivarSenha } from '../../../core/senha.ts';
 import { api, useDados } from '../api.ts';
-import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, useEnvio } from '../ui.tsx';
+import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, feito, useEnvio } from '../ui.tsx';
 import type { Sessao } from './Ordens.tsx';
 
 const provisoria = () => { const a = 'abcdefghjkmnpqrstuvwxyz23456789', l: string[] = []; while (l.length < 12) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n! < 248) l.push(a[n! % 31]!); } return l.join('').replace(/(.{4})(?=.)/g, '$1-'); };
@@ -18,7 +18,7 @@ function FormPessoa({ s, atual, equipes, aoFechar, mudou }: { s: Sessao; atual?:
   const m = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const salvar = async (ativo: boolean) => {
     const d = { ...f, equipe_id: f.equipe_id || null };
-    if (atual) { await api(`/usuarios/${id}`, 'PUT', { ...d, ativo }); mudou(); aoFechar(); return; }
+    if (atual) { await api(`/usuarios/${id}`, 'PUT', { ...d, ativo }); mudou(); aoFechar(); feito('Alterações salvas'); return; }
     const p = provisoria(); await api('/usuarios', 'POST', { ...d, id, senha: await derivarSenha(f.email, p) }); mudou(); setSenha(p);
   };
   const { ocupado, erro, submeter } = useEnvio(() => salvar(atual ? !!atual.ativo : true)), des = useEnvio(() => salvar(!atual?.ativo));
@@ -40,7 +40,7 @@ function FormPessoa({ s, atual, equipes, aoFechar, mudou }: { s: Sessao; atual?:
 
 function FormEquipe({ atual, aoFechar, mudou }: { atual?: any; aoFechar: () => void; mudou: () => void }) {
   const [id] = useState(() => atual?.id ?? crypto.randomUUID()), [nome, setNome] = useState(atual?.nome ?? '');
-  const salvar = async (ativo: boolean) => { await (atual ? api(`/equipes/${id}`, 'PUT', { nome, ativo }) : api('/equipes', 'POST', { id, nome })); mudou(); aoFechar(); };
+  const salvar = async (ativo: boolean) => { await (atual ? api(`/equipes/${id}`, 'PUT', { nome, ativo }) : api('/equipes', 'POST', { id, nome })); mudou(); aoFechar(); feito('Equipe salva'); };
   const { ocupado, erro, submeter } = useEnvio(() => salvar(atual ? !!atual.ativo : true)), des = useEnvio(() => salvar(!atual?.ativo));
   return <Dialogo titulo={atual ? 'Editar equipe' : 'Criar equipe'} aoFechar={aoFechar}><form className="form" onSubmit={submeter}><Campo rotulo="Nome da equipe" erro={erro?.campos.nome}>{(p) => <input {...p} required value={nome} onChange={(e) => setNome(e.target.value)} />}</Campo>{(erro ?? des.erro) && <Alerta>{(erro ?? des.erro)!.message}</Alerta>}<div className="acoes fixas">{atual && <Botao tipo="leve" ocupado={des.ocupado} onClick={() => des.submeter()}>{atual.ativo ? 'Desativar' : 'Reativar'}</Botao>}<Botao type="submit" ocupado={ocupado}>Salvar</Botao></div></form></Dialogo>;
 }

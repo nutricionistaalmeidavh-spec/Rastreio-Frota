@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
+import { CalendarClock, EyeOff, Trash2 } from 'lucide-react';
 import { api, dataHora, useDados } from '../api.ts';
 import { Alerta, Botao, Carregando, Falhou, useEnvio } from '../ui.tsx';
 
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+/** "de seg a sáb" quando os dias são seguidos. */
+const seguidos = (d: number[]) => d.length > 2 && d.every((x, i) => !i || x === d[i - 1]! + 1) ? `de ${DIAS[d[0]!]} a ${DIAS[d.at(-1)!]}` : `em ${d.map((x) => DIAS[x]).join(', ')}`;
 const iphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const FRASE: Record<string, string> = { expediente: 'Registrando: você está no expediente.', extra: 'Registrando: hora extra em andamento.', pausa: 'Pausado: nada está sendo gravado.', fora: 'Fora do expediente: nada está sendo gravado.' };
 
@@ -16,7 +19,10 @@ export function MeuRastreio() {
   if (!d) return <Carregando />;
   const r = d.rastreio, param = novo && new URLSearchParams({ url: novo.servidor, id: novo.credencial, interval: String(novo.intervalo), distance: '0', accuracy: 'high', heartbeat: String(Math.min(300, r.semSinalMin * 20)), buffer: 'true' }).toString();
   const link = param && (iphone() ? `org.traccar.client://config?${param}` : `intent://config?${param}#Intent;scheme=org.traccar.client;package=org.traccar.client;end`);
-  const regra = <p>A empresa vê sua localização em {r.dias.map((x: number) => DIAS[x]).join(', ')}, das {r.inicio} às {r.fim}, e nas horas extras que você iniciar. Fora disso, e quando você pausar, nada é gravado. Os registros são apagados depois de {r.retencaoDias} dias.</p>;
+  const regra = <ul className="regra">
+    <li><CalendarClock size={20} aria-hidden /><span><strong>A empresa vê sua localização</strong> {seguidos(r.dias)}, das {r.inicio} às {r.fim}, e na hora extra que você iniciar.</span></li>
+    <li><EyeOff size={20} aria-hidden /><span><strong>Fora disso, ou em pausa,</strong> nada é gravado.</span></li>
+    <li><Trash2 size={20} aria-hidden /><span><strong>Os registros são apagados</strong> depois de {r.retencaoDias} dias.</span></li></ul>;
   return <>
     <header className="topo"><h1>Rastreio</h1></header>
     {!r.ativo ? <section className="cartao"><p>O rastreio está desligado nesta empresa.</p></section> : novo ? <section className="cartao"><h2>Configure o app de localização</h2><ol className="passos">

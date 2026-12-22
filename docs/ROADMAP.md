@@ -44,4 +44,11 @@ Fica dentro da Central ArtiSys do Obra na Mão, na seção **Campo e Rastreio**,
 - [x] Central: cadastro das instalações, chave própria revogável, no ar ou sem sinal, versão, backup e uso (PR no repo do Obra na Mão)
 - [ ] Publicar a Central e ligar a instalação de demonstração
 
+## P6: vistoria de banco e de uso
+- [x] Índices, listas por continuação, sincronização só do que mudou, contas da Central uma vez por dia
+- [x] Voltar mantém filtro e rolagem; janela com texto pergunta antes de fechar; telas já vistas abrem na hora
+- [x] Início clicável, ações da ordem em "Mais ações", Personalizar em abas
+- [x] Explicações no ⓘ, movimento curto, confirmação ao concluir ações
+- [ ] Conferir toque, animações e câmera em Android e iPhone reais
+
 Ideias para depois: cobrança e licença por instalação, aviso automático quando uma instalação ficar sem sinal.

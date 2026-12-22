@@ -39,8 +39,8 @@ test('sem sessão, de outra origem ou com senha errada não passa', async () => 
 test('cadastra cliente, equipe e técnicos', async () => {
   assert.equal((await adm.chamar('POST', '/clientes', { id: ids.cli, nome: 'Padaria São João', telefone: '(16) 99999-0000', local: { id: ids.loc, apelido: 'Loja', endereco: 'Rua A, 10' } })).status, 201);
   assert.equal((await adm.chamar('POST', '/clientes', { id: ids.cli2, nome: '100% Seguro' })).status, 201);
-  assert.equal((await adm.chamar('GET', '/clientes?busca=sao')).corpo.total, 1);
-  assert.equal((await adm.chamar('GET', '/clientes?busca=%25')).corpo.total, 1, 'curinga é tratado como texto');
+  assert.equal((await adm.chamar('GET', '/clientes?busca=sao')).corpo.itens.length, 1);
+  assert.equal((await adm.chamar('GET', '/clientes?busca=%25')).corpo.itens.length, 1, 'curinga é tratado como texto');
   assert.equal((await adm.chamar('PUT', `/clientes/${ids.cli2}/locais/${ids.loc}`, { apelido: 'Roubo', endereco: 'Rua B' })).status, 409);
   assert.equal((await adm.chamar('POST', '/equipes', { id: ids.eq, nome: 'Equipe 1' })).status, 201);
   const p = { perfil: 'tecnico', equipe_id: ids.eq };
@@ -118,6 +118,18 @@ test('duas edições ao mesmo tempo: a segunda é avisada', async () => {
   const r = await Promise.all([1, 2].map((n) => adm.chamar('PUT', `/ordens/${o.id}`, { ...o, descricao: `v${n}`, revisao: 1 })));
   assert.deepEqual(r.map((x) => x.status).sort(), [200, 409]);
   assert.equal((await adm.chamar('GET', `/ordens/${o.id}`)).corpo.historico.length, 2);
+});
+
+test('muitas gravações no mesmo instante: tudo o que foi aceito fica gravado, uma vez só', async () => {
+  const o = os({ tecnico_id: ids.tec, descricao: 'corrida' }); await adm.chamar('POST', '/ordens', o);
+  const itens = (await tec.chamar('GET', '/eu')).corpo.config.checklist.filter((c: any) => c.ativo).slice(0, 5).map((c: any) => c.chave);
+  for (let v = 0; v < 6; v++) {
+    const r = await Promise.all(itens.map((k: string) => tec.chamar('POST', `/ordens/${o.id}/comandos`, { id: u(), tipo: 'salvar', em: new Date().toISOString(), checklist: { [k]: v % 2 === 0 } })));
+    const aceitos = itens.filter((_: string, i: number) => r[i]!.status === 200), d = (await adm.chamar('GET', `/ordens/${o.id}`)).corpo;
+    for (const k of aceitos) assert.equal(d.checklist[k], v % 2 === 0, `${k} aceito e não gravado`);
+  }
+  const d = (await adm.chamar('GET', `/ordens/${o.id}`)).corpo, r = await Promise.all(Array.from({ length: 8 }, (_, n) => adm.chamar('PUT', `/ordens/${o.id}`, { ...o, descricao: `v${n}`, revisao: d.revisao })));
+  assert.equal(r.filter((x) => x.status === 200).length, 1); assert.equal((await adm.chamar('GET', `/ordens/${o.id}`)).corpo.historico.length, d.historico.length + 1);
 });
 
 test('personalização vale na hora, preserva respostas antigas e controla revisão', async () => {
@@ -207,13 +219,38 @@ test('relatório e exportação contam o que aconteceu no período', async () =>
   for (const x of ['/relatorio', '/exportar/ordens', '/exportar/clientes', '/backup', '/suporte', '/central']) assert.equal((await tec.chamar('GET', x)).status === 403 || (await tec.chamar('GET', x)).status === 429, true, x);
 });
 
+test('listas continuam de onde pararam, sem pular nem repetir', async () => {
+  for (const base of ['/ordens?status=&', '/clientes?']) {
+    const tudo = (await adm.chamar('GET', `${base}tamanho=100`)).corpo.itens.map((x: any) => x.id), vistos: string[] = []; let d = '';
+    for (let i = 0; i < 60; i++) { const r = (await adm.chamar('GET', `${base}tamanho=1&depois=${encodeURIComponent(d)}`)).corpo; vistos.push(...r.itens.map((x: any) => x.id)); if (!r.proximo) break; d = r.proximo; }
+    assert.deepEqual(vistos, tudo); assert.ok(tudo.length >= 2);
+  }
+  const p = `de=${new Date(Date.now() - 864e5).toISOString()}&ate=${new Date(Date.now() + 864e5).toISOString()}`, e = (await adm.chamar('GET', `/exportar/ordens?${p}`)).corpo.itens;
+  const r = (await adm.chamar('GET', `/exportar/ordens?${p}&depois=${encodeURIComponent(`${e[2].criado_em}|${e[2].numero}`)}`)).corpo.itens; assert.deepEqual(r.map((x: any) => x.numero), e.slice(3).map((x: any) => x.numero));
+});
+
+test('busca por pedaço de texto acompanha criação e edição da ordem', async () => {
+  const o = os({ descricao: 'Trocar conector "BNC" do portão' }); assert.equal((await adm.chamar('POST', '/ordens', o)).status, 201);
+  const acha = async (q: string) => (await adm.chamar('GET', `/ordens?status=&busca=${encodeURIComponent(q)}`)).corpo.itens.map((x: any) => x.id);
+  assert.deepEqual(await acha('onector "bnc"'), [o.id]); assert.deepEqual(await acha('PORTAO'), [o.id]); assert.ok((await acha('jo')).includes(o.id)); assert.deepEqual(await acha('" OR busca:*'), []);
+  assert.equal((await adm.chamar('PUT', `/ordens/${o.id}`, { ...o, descricao: 'Trocar fonte', revisao: 1 })).status, 200);
+  assert.deepEqual(await acha('conector'), []); assert.deepEqual(await acha('car fon'), [o.id]);
+});
+
+test('celular que já tem tudo não baixa de novo', async () => {
+  const a = (await tec.chamar('GET', '/campo')).corpo; assert.ok(a.config && a.ordens.length && a.marcaConfig && a.marcaOrdens);
+  const igual = (await tec.chamar('GET', `/campo?config=${a.marcaConfig}&ordens=${a.marcaOrdens}`)).corpo; assert.deepEqual(Object.keys(igual).sort(), ['em', 'marcaConfig', 'marcaOrdens']);
+  await adm.chamar('POST', '/ordens', os({ tecnico_id: ids.tec }));
+  const novo = (await tec.chamar('GET', `/campo?config=${a.marcaConfig}&ordens=${a.marcaOrdens}`)).corpo; assert.equal(novo.config, undefined); assert.equal(novo.ordens.length, a.ordens.length + 1);
+});
+
 test('importação acha repetidos, aceita reenvio e busca longa não quebra', async () => {
   const l = (nome: string, x = {}) => ({ id: u(), localId: u(), nome, ...x });
   const itens = [l('PADARIA SÃO JOÃO'.toLowerCase().replace('padaria são joão', 'Padaria São João'), { telefone: '16 99999-0000' }), l("D'Ávila Ltda", { documento: '12.345.678/0001-90', endereco: 'Rua C, 5', cidade: 'Franca' }), l('Condomínio de nome bem comprido para passar do limite de busca')];
   const a = (await adm.chamar('POST', '/importar/clientes', { itens })).corpo; assert.equal(a.importados, 2); assert.deepEqual(a.repetidos, [itens[0]!.id]);
-  await adm.chamar('POST', '/importar/clientes', { itens }); assert.equal((await adm.chamar('GET', "/clientes?busca=d'avila")).corpo.total, 1);
+  await adm.chamar('POST', '/importar/clientes', { itens }); assert.equal((await adm.chamar('GET', "/clientes?busca=d'avila")).corpo.itens.length, 1);
   assert.equal((await adm.chamar('POST', '/importar/clientes', { itens: [l('Outro nome', { documento: '12345678000190' })] })).corpo.importados, 0);
-  assert.equal((await adm.chamar('GET', `/clientes?busca=${encodeURIComponent('Condomínio de nome bem comprido para passar do limite de busca')}`)).corpo.total, 1);
+  assert.equal((await adm.chamar('GET', `/clientes?busca=${encodeURIComponent('Condomínio de nome bem comprido para passar do limite de busca')}`)).corpo.itens.length, 1);
   const c = (await adm.chamar('GET', "/clientes?busca=d'avila")).corpo.itens[0]; assert.equal((await adm.chamar('GET', `/clientes/${c.id}`)).corpo.locais[0].endereco, 'Rua C, 5');
 });
 

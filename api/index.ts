@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { aplicarPersonalizacao, personalizacaoSchema } from '../core/config.ts';
-import { auditar, corpo, Falha, lerConfig, soAdmin, type Ctx, type Env } from './base.ts';
+import { auditar, corpo, Falha, lerConfig, semIcone, soAdmin, type Ctx, type Env } from './base.ts';
 import { conta, exigirSessao, publicas } from './rotas/acesso.ts';
 import { clientes, equipe } from './rotas/cadastros.ts';
 import { campo } from './rotas/campo.ts';
@@ -65,7 +65,7 @@ app.put('/api/config', soAdmin, async (c) => {
     auditar(c, 'config.alterada', null),
   ]);
   if (!r!.meta.changes) throw new Falha(409, 'Outra pessoa mudou a personalização. Recarregue a página.', { codigo: 'REVISAO' });
-  return c.json({ config: nova, revisaoConfig: revisao + 1 });
+  return c.json({ config: semIcone(nova), revisaoConfig: revisao + 1 });
 });
 app.route('/api', entrega);
 app.route('/api', campo);
