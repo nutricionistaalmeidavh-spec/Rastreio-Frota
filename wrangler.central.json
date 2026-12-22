@@ -1,0 +1,27 @@
+{
+  "name": "artisys-campo-central",
+  "main": "central/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "global_fetch_strictly_public"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true,
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./dist-central",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "artisys-campo-central",
+      "database_id": "4d8df24e-e95c-413e-a1a9-0f9f9cfbbf8e",
+      "migrations_dir": "central/migrations"
+    }
+  ]
+}

@@ -1,9 +1,10 @@
-// Junta nicho + cliente e gera a configuração do Worker. Uso: CLIENTE=demo npm run preparar
+// Gera a configuração da demonstração. Os clientes de verdade são montados e publicados pelo painel de licenças (pasta central/).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { lerCliente } from './clientes.ts';
+import { configSchema } from '../core/config.ts';
+import { juntar } from '../core/juntar.ts';
 
-const cliente = process.env.CLIENTE || 'demo', { arquivo: c, config } = lerCliente(cliente);
-const versao = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const ler = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
+const c = ler('clientes/demo/config.json'), config = configSchema.parse(juntar(ler(`nichos/${c.nicho}.json`), c.ajustes)), { version: versao } = ler('package.json');
 
 const raiz = new URL('../', import.meta.url);
 mkdirSync(new URL('gerado/', raiz), { recursive: true });
@@ -19,4 +20,4 @@ writeFileSync(new URL('wrangler.gerado.json', raiz), JSON.stringify({
   ...(i.r2Bucket ? { r2_buckets: [{ binding: 'FOTOS', bucket_name: i.r2Bucket }] } : {}),
   triggers: { crons: ['17 * * * *'] },
 }, null, 2));
-console.log(`Cliente "${cliente}" (${config.nicho}) preparado para o Worker ${i.worker}.`);
+console.log(`Demonstração (${config.nicho}) preparada para o Worker ${i.worker}.`);

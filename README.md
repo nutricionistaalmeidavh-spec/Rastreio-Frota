@@ -12,17 +12,18 @@ Um código só atende vários nichos. Cada cliente recebe a própria instalaçã
 | `api/` | Worker (Hono) e banco D1 |
 | `web/` | Painel em React, adaptado ao celular |
 | `nichos/` | Modelos prontos (`cftv`, `frete`) |
-| `clientes/` | Ajustes e destino de publicação de cada cliente |
+| `central/` e `montador/` | Montador: define e publica cada cliente pelo painel de licenças |
+| `clientes/demo` | Configuração da demonstração |
 | `migrations/` | Banco, sempre aditivo |
 
-A configuração soma **nicho** e **cliente**. O que foi combinado com cada cliente é definido no montador (`npm run montar`), antes de publicar. Depois de instalado, só o **Expediente** muda, e pelo próprio cliente.
+A configuração soma **nicho** e **cliente**. O que foi combinado com cada cliente é definido e publicado pelo **montador**, no painel de licenças da ArtiSys ([passo a passo](docs/NOVO-CLIENTE.md)). Depois de instalado, só o **Expediente** muda, e pelo próprio cliente.
 Nunca altere `core/`, `api/` ou `web/` para atender um cliente só: crie um campo ou uma opção de configuração.
 
 ## Rodar
 ```bash
 npm ci
 # .dev.vars: CODIGO_PRIMEIRO_ACESSO=teste  e  SEGREDO_SENHAS=<32 ou mais caracteres>
-npm run dev          # CLIENTE=demo por padrão
+npm run dev
 npm test             # regras e API, com banco real local
 npm run test:tela    # fluxo completo no Chrome
 npm run test:volume  # três anos de dados: teto de linhas lidas por tela
