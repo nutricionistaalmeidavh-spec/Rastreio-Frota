@@ -96,10 +96,13 @@ app.post('/dados/clientes/:id/publicar/:passo', async (c) => {
   return c.json(x);
 });
 app.post('/dados/clientes/:id/codigo', async (c) => c.json({ codigo: await trocarCodigo(await nuvem(c), await ler(c, c.req.param('id'))) }));
-app.get('/dados/clientes/:id/no-ar', async (c) => { const r = await ler(c, c.req.param('id')); const x = r.url && await fetch(`${r.url}/api/saude`, { signal: AbortSignal.timeout(10_000), redirect: 'manual' }).then((y) => y.json() as any).catch(() => null); 
+app.get('/dados/clientes/:id/no-ar', async (c) => { const r = await ler(c, c.req.param('id')); const abre = (p: string) => fetch(`${r.url}${p}`, { signal: AbortSignal.timeout(10_000), redirect: 'manual' });
+  // Endereço novo oscila no primeiro minuto: só vale quando a tela e o banco respondem, duas vezes seguidas.
+  const firme = async () => { const [tela, saude, ini] = await Promise.all([abre('/'), abre('/api/saude').then((y) => y.json() as any), abre('/api/inicio')]); return tela.status === 200 && ini.status === 200 && saude?.ok === true && saude?.configurado === true; };
+  const ok = !!r.url && await firme().catch(() => false) && await new Promise((f) => setTimeout(f, 1500)).then(firme).catch(() => false);
   // Quem já criou a conta não precisa mais do código: some do painel.
   if (r.codigo && !r.fila && await jaEntrou(r)) await c.env.DB.prepare('UPDATE clientes SET codigo = NULL WHERE id = ?').bind(r.id).run();
-  return c.json({ ok: x?.ok === true && x?.configurado === true }); });
+  return c.json({ ok }); });
 
 const contas = async (n: Nuvem) => (await n.pedir<any[]>('listar as contas', 'GET', '/accounts?per_page=50')).map((x) => ({ id: x.id as string, nome: x.name as string }));
 app.get('/dados/contas', async (c) => c.json(await contas(await nuvem(c))));
