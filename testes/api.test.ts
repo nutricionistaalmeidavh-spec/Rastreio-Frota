@@ -60,14 +60,26 @@ test('OS: valida, numera, não duplica e vai da criação à conclusão', async 
   assert.equal((await adm.chamar('POST', '/ordens', nova)).corpo.numero, a.corpo.numero, 'clique duplo');
   let o = (await tec.chamar('GET', `/ordens/${ids.os}`)).corpo;
   assert.equal(o.status, 'agendada'); assert.equal(o.busca, undefined);
-  const ir = async (para: string, dados?: object) => { const r = await tec.chamar('POST', `/ordens/${ids.os}/status`, { para, revisao: o.revisao, dados }); if (r.status === 200) o = { ...o, revisao: r.corpo.revisao }; return r; };
-  assert.equal((await ir('em_deslocamento')).status, 200);
-  assert.equal((await ir('em_atendimento')).status, 200);
-  assert.deepEqual(Object.keys((await ir('concluida')).corpo.campos).sort(), ['dados.qtd_cameras', 'dados.servico_feito']);
-  assert.equal((await ir('concluida', { qtd_cameras: 8, servico_feito: 'Tudo instalado' })).status, 200);
+  const cmd = (tipo: string, x: object = {}) => ({ id: u(), tipo, em: new Date().toISOString(), ...x });
+  const ir = (c: object, quem = tec) => quem.chamar('POST', `/ordens/${ids.os}/comandos`, c);
+  assert.equal((await ir(cmd('a_caminho'))).corpo.status, 'em_deslocamento');
+  assert.equal((await ir(cmd('check_out'))).status, 409, 'não conclui sem iniciar');
+  const ocorreu = new Date(Date.now() - 3600e3).toISOString(), entrada = { ...cmd('check_in', { gps: { lat: -21.17, lng: -47.81, precisao: 12 } }), em: ocorreu };
+  const duplo = await Promise.all([ir(entrada), ir(entrada), ir(entrada)]);
+  assert.deepEqual(duplo.map((r) => r.status), [200, 200, 200]);
+  o = (await tec.chamar('GET', `/ordens/${ids.os}`)).corpo;
+  assert.equal(o.check_in_em, ocorreu, 'vale a hora do celular'); assert.equal(o.check_in_lat, -21.17);
+  assert.equal(o.historico.filter((h: any) => h.tipo === 'check_in').length, 1, 'reenvio não duplica');
+  assert.ok(o.historico[0].recebido_em > o.historico[0].em);
+  assert.equal((await ir(cmd('salvar', { dados: { qtd_cameras: 8, canais: '16' } }))).status, 200);
+  assert.equal((await ir(cmd('salvar', { dados: { canais: null } }))).corpo.dados.canais, undefined);
+  assert.ok((await ir(cmd('salvar', { dados: { canais: '5' } }))).corpo.campos['dados.canais']);
+  assert.deepEqual(Object.keys((await ir(cmd('check_out'))).corpo.campos).sort(), ['checklist.gravacao', 'checklist.teste_imagem', 'dados.servico_feito']);
+  assert.equal((await ir(cmd('check_out', { em: '2031-01-01T00:00:00Z', dados: { servico_feito: 'Tudo instalado' }, checklist: { teste_imagem: true, gravacao: true } }))).status, 200);
   o = (await adm.chamar('GET', `/ordens/${ids.os}`)).corpo;
-  assert.equal(o.status, 'concluida'); assert.ok(o.iniciada_em && o.concluida_em); assert.equal(o.dados.qtd_cameras, 8); assert.equal(o.historico.length, 4);
-  assert.equal((await tec.chamar('POST', `/ordens/${ids.os}/status`, { para: 'em_atendimento', revisao: o.revisao })).status, 409, 'técnico não reabre');
+  assert.equal(o.status, 'concluida'); assert.ok(o.concluida_em < '2030', 'relógio errado do celular é corrigido'); assert.equal(o.dados.qtd_cameras, 8); assert.equal(o.checklist.gravacao, true);
+  assert.equal((await ir(cmd('salvar', { dados: { qtd_cameras: 1 } }))).status, 409, 'encerrada não muda');
+  assert.equal((await tec.chamar('POST', `/ordens/${ids.os}/status`, { para: 'em_atendimento', revisao: o.revisao })).status, 403, 'técnico não reabre');
   assert.equal((await adm.chamar('PUT', `/ordens/${ids.os}`, { ...nova, revisao: o.revisao })).status, 409, 'encerrada não edita');
 });
 
@@ -111,6 +123,57 @@ test('personalização vale na hora, preserva respostas antigas e controla revis
   await adm.chamar('POST', `/ordens/${ids.os}/status`, { para: 'em_atendimento', revisao: o.revisao });
   assert.equal((await adm.chamar('GET', `/ordens/${ids.os}`)).corpo.dados.qtd_cameras, 8);
   assert.equal((await adm.chamar('PUT', '/config', { revisao: 1, config: { ...nova, marca: { ...nova.marca, logo: 'data:image/svg+xml;base64,AAAA' } } })).status, 400);
+});
+
+const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+test('fotos: só imagem, só quem pode ver, sem duplicar, e a conclusão cobra o mínimo', async () => {
+  const o = os({ tipo: 'ponto_rede', tecnico_id: ids.tec, dados: {} }); await adm.chamar('POST', '/ordens', o);
+  const c = (tipo: string, x: object = {}) => tec.chamar('POST', `/ordens/${o.id}/comandos`, { id: u(), tipo, em: new Date().toISOString(), ...x });
+  await c('check_in');
+  const foto = u(), r = `/ordens/${o.id}/anexos/${foto}`, q = `?tipo=foto&momento=antes&em=${new Date().toISOString()}`;
+  assert.equal((await tec.enviar(r + q, new TextEncoder().encode('<svg onload=alert(1)>'))).status, 400);
+  assert.equal((await outro.enviar(r + q, PNG)).status, 404);
+  assert.equal((await tec.enviar(r + q, PNG)).status, 200);
+  assert.equal((await tec.enviar(r + q, PNG)).corpo.anexos.length, 1);
+  const img = await tec.baixar(r); assert.equal(img.headers.get('content-type'), 'image/png'); assert.equal((await img.arrayBuffer()).byteLength, PNG.length);
+  assert.equal((await outro.baixar(r)).status, 404); assert.equal((await cliente(s.base).baixar(r)).status, 401);
+  const e = (await adm.chamar('GET', '/eu')).corpo, { nicho: _n, ...p } = e.config;
+  await adm.chamar('PUT', '/config', { revisao: e.revisaoConfig, config: { ...p, conclusao: { assinatura: 'obrigatoria', fotosMinimas: 2 } } });
+  const falta = await c('check_out', { dados: { servico_feito: 'ok' } }); assert.deepEqual(Object.keys(falta.corpo.campos).sort(), ['assinatura', 'fotos']);
+  await tec.enviar(`/ordens/${o.id}/anexos/${u()}${q}`, PNG); await tec.enviar(`/ordens/${o.id}/anexos/${u()}?tipo=assinatura&legenda=Maria&em=${new Date().toISOString()}`, PNG);
+  assert.equal((await c('check_out', { dados: { servico_feito: 'ok' } })).status, 200);
+  assert.equal((await tec.enviar(`/ordens/${o.id}/anexos/${u()}${q}`, PNG)).status, 409);
+  assert.equal((await tec.chamar('DELETE', r)).status, 409);
+  const pacote = (await tec.chamar('GET', '/campo')).corpo; assert.ok(pacote.ordens.some((x: any) => x.id === o.id && x.anexos.length === 3)); assert.ok(!(await outro.chamar('GET', '/campo')).corpo.ordens.some((x: any) => x.id === o.id));
+});
+
+test('rastreio: aceita os dois formatos, descarta fora do expediente e respeita pausa e revogação', async () => {
+  const e = (await adm.chamar('GET', '/eu')).corpo, { nicho: _n, ...p } = e.config, dias = [0, 1, 2, 3, 4, 5, 6];
+  const horario = async (r: object) => { const x = (await adm.chamar('GET', '/eu')).corpo; assert.equal((await adm.chamar('PUT', '/config', { revisao: x.revisaoConfig, config: { ...p, rastreio: { ...p.rastreio, ...r } } })).status, 200); };
+  await horario({ dias, inicio: '00:00', fim: '23:59' });
+  assert.equal((await tec.chamar('POST', '/rastreio/meu/conectar', {})).status, 400, 'exige ciência');
+  const a = await tec.chamar('POST', '/rastreio/meu/conectar', { ciente: true }); assert.equal(a.status, 201);
+  const id = a.corpo.credencial, gps = (corpo: string, tipo: string, q = '') => fetch(`${s.base}/api/gps${q}`, { method: 'POST', headers: { 'content-type': tipo }, body: corpo }).then((r) => r.status);
+  const t = Date.now(), form = (seg: number, x = '') => gps(`id=${id}&timestamp=${Math.floor(t / 1000) - seg}&lat=-21.17&lon=-47.81&speed=10&batt=80&accuracy=8${x}`, 'application/x-www-form-urlencoded');
+  assert.equal(await gps('id=0000000000000000000000000000000000000000&lat=1&lon=1', 'application/x-www-form-urlencoded'), 401);
+  assert.equal(await form(120), 200); assert.equal(await form(120), 200);
+  assert.equal(await gps(JSON.stringify({ device_id: id, location: { timestamp: new Date(t - 60e3).toISOString(), coords: { latitude: -21.18, longitude: -47.82, speed: 10, accuracy: 5 }, battery: { level: 0.5 } } }), 'application/json'), 200);
+  const hist = async () => (await adm.chamar('GET', `/rastreio/historico?usuario=${ids.tec}&de=${new Date(t - 12 * 3600e3).toISOString()}&ate=${new Date(t + 3600e3).toISOString()}`)).corpo;
+  let h = await hist(); assert.equal(h.posicoes.length, 2); assert.equal(h.posicoes[0].velocidade, 18.5); assert.equal(h.posicoes[1].velocidade, 36); assert.equal(h.posicoes[1].bateria, 50); assert.ok(h.metros > 1000);
+  const eu = async () => (await adm.chamar('GET', '/rastreio/agora')).corpo.pessoas.find((x: any) => x.id === ids.tec);
+  assert.equal((await eu()).estado, 'ao_vivo');
+  assert.equal((await tec.chamar('POST', '/rastreio/meu/ajuste', { acao: 'pausar' })).corpo.situacao, 'pausa');
+  await new Promise((r) => setTimeout(r, 1100));
+  const agoraMesmo = () => gps(`id=${id}&timestamp=${Date.now()}&lat=-21.19&lon=-47.83`, 'application/x-www-form-urlencoded');
+  assert.equal(await agoraMesmo(), 200); assert.equal((await hist()).posicoes.length, 2, 'pausa não grava'); assert.equal((await eu()).estado, 'pausa');
+  await tec.chamar('POST', '/rastreio/meu/ajuste', { acao: 'encerrar' }); await agoraMesmo(); assert.equal((await hist()).posicoes.length, 3);
+  // Expediente que nunca cobre agora: nada é gravado, nem com reenvio.
+  const hora = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+  await horario(hora < 12 ? { dias, inicio: '20:00', fim: '21:00' } : { dias, inicio: '02:00', fim: '03:00' });
+  await agoraMesmo(); assert.equal((await hist()).posicoes.length, 3); assert.equal((await eu()).estado, 'fora');
+  assert.equal((await tec.chamar('POST', '/rastreio/meu/ajuste', { acao: 'extra' })).corpo.situacao, 'extra'); await agoraMesmo(); assert.equal((await hist()).posicoes.length, 4);
+  for (const r of ['/rastreio/agora', `/rastreio/historico?usuario=${ids.tec}`]) assert.equal((await tec.chamar('GET', r)).status, 403);
+  await adm.chamar('DELETE', `/rastreio/aparelhos/${ids.tec}`); assert.equal(await agoraMesmo(), 401); assert.equal((await eu()).estado, 'sem_aparelho');
 });
 
 test('desativar alguém derruba a sessão; o admin não se tranca para fora', async () => {

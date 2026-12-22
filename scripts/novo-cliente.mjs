@@ -9,6 +9,6 @@ if (existsSync(pasta)) { console.error(`O cliente "${id}" já existe.`); process
 mkdirSync(pasta, { recursive: true });
 writeFileSync(new URL('config.json', pasta), JSON.stringify({
   nicho, ajustes: { marca: { nome, ...(cor ? { cor } : {}) } },
-  implantacao: { worker: `campo-${id}`, d1Nome: `campo-${id}`, d1Id: 'PENDENTE' },
+  implantacao: { worker: `campo-${id}`, d1Nome: `campo-${id}`, d1Id: 'PENDENTE', r2Bucket: `campo-${id}-fotos` },
 }, null, 2) + '\n');
 console.log(`Criado clientes/${id}/config.json. Próximo passo: docs/NOVO-CLIENTE.md`);

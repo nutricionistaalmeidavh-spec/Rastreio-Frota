@@ -8,11 +8,13 @@ import { CODIGO, subir } from './apoio.ts';
 const PASTA = 'test-results'; mkdirSync(PASTA, { recursive: true });
 const semRolagemLateral = async (p: Page, onde: string) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `rolagem lateral em ${onde}`);
 
-test('da primeira conta à OS concluída', { timeout: 180_000 }, async () => {
+test('da primeira conta à OS concluída', { timeout: 240_000 }, async () => {
   const s = await subir(8795), nav = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
   try {
     const ctx = await nav.newContext({ viewport: { width: 1360, height: 860 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' }), p = await ctx.newPage(), erros: string[] = [];
-    p.setDefaultTimeout(10_000); p.on('pageerror', (e) => erros.push(e.message));
+    p.setDefaultTimeout(10_000);
+    // O servidor de mapas é de fora: aqui entra um estilo mínimo, com a mesma política de segurança valendo.
+    await ctx.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: { version: 8, sources: {}, layers: [{ id: 'f', type: 'background', paint: { 'background-color': '#dfe8d8' } }] }, headers: { 'access-control-allow-origin': '*' } })); p.on('pageerror', (e) => erros.push(e.message));
     p.on('console', (m) => { if (m.type() === 'error' && !/status of (400|401|409)/.test(m.text())) erros.push(m.text()); });
     const foto = (n: string) => p.screenshot({ path: `${PASTA}/${n}.png` }), b = (n: string | RegExp) => p.getByRole('button', { name: n });
     await p.goto(s.base);
@@ -46,21 +48,47 @@ test('da primeira conta à OS concluída', { timeout: 180_000 }, async () => {
     await p.getByRole('link', { name: 'Clientes' }).click(); await b(/Mercado Aurora/).click(); await p.getByText('Rua das Palmeiras, 120').waitFor(); await b('Fechar').click();
 
     // Técnico no celular.
-    const cel = await nav.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' }), t = await cel.newPage(); t.setDefaultTimeout(10_000); t.on('pageerror', (e) => erros.push(e.message));
+    const cel = await nav.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, geolocation: { latitude: -21.1767, longitude: -47.8208, accuracy: 8 }, permissions: ['geolocation'], userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36', locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' }), t = await cel.newPage(); t.setDefaultTimeout(10_000); t.on('pageerror', (e) => erros.push(e.message));
+    const fotoCel = (n: string, inteira = false) => t.screenshot({ path: `${PASTA}/${n}.png`, fullPage: inteira });
     await t.goto(s.base); await t.getByLabel('E-mail').fill('rafael@exemplo.com'); await t.getByLabel('Senha').fill(provisoria); await t.getByRole('button', { name: 'Entrar' }).click();
     await t.getByLabel('Senha provisória').fill(provisoria); await t.getByLabel('Nova senha', { exact: true }).fill('minha-senha-2026'); await t.getByLabel('Repita a nova senha').fill('minha-senha-2026'); await t.getByRole('button', { name: 'Salvar senha' }).click();
-    await t.getByRole('heading', { name: 'Olá, Rafael' }).waitFor(); await semRolagemLateral(t, 'início'); await t.screenshot({ path: `${PASTA}/07-celular-inicio.png` });
+    await t.getByRole('heading', { name: 'Meu dia' }).waitFor(); await t.getByText('Tudo enviado').waitFor(); await semRolagemLateral(t, 'meu dia'); await fotoCel('07-celular-meu-dia');
     assert.equal(await t.getByRole('link', { name: 'Clientes' }).count(), 0);
-    await t.getByRole('link', { name: 'Agenda', exact: true }).click(); await t.locator('.evento:visible').first().waitFor(); await semRolagemLateral(t, 'agenda'); await t.screenshot({ path: `${PASTA}/08-celular-agenda.png` });
-    await t.locator('.evento:visible').first().click(); await t.getByRole('button', { name: /Em atendimento/ }).click(); await t.getByRole('button', { name: 'Concluir' }).click();
-    await t.getByRole('dialog').getByRole('button', { name: 'Concluir' }).click(); await t.getByText('Preencha "Quantidade de câmeras".').waitFor(); await t.screenshot({ path: `${PASTA}/09-celular-concluir.png` });
-    await t.getByLabel('Quantidade de câmeras *').fill('8'); await t.getByLabel('Serviço realizado *').fill('Instalação completa e testada'); await t.getByRole('dialog').getByRole('button', { name: 'Concluir' }).click();
-    await t.getByRole('dialog').waitFor({ state: 'detached' }); await t.locator('.topo .etiqueta', { hasText: 'Concluída' }).waitFor(); await semRolagemLateral(t, 'OS'); await t.screenshot({ path: `${PASTA}/10-celular-concluida.png` });
+    await t.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((r) => setTimeout(r, 800))));
+
+    // Modo avião do check-in ao check-out, com o app fechado e reaberto no meio.
+    await cel.setOffline(true);
+    await t.getByRole('button', { name: /Instalação/ }).click(); await t.getByRole('button', { name: 'Fazer check-in' }).click(); await t.getByText(/Sem internet\. 1 para enviar/).waitFor();
+    await t.getByLabel(/Imagem de todas as câmeras/).check(); await t.getByLabel(/Gravação testada/).check();
+    await t.getByRole('button', { name: 'Antes' }).click(); await t.getByLabel('Galeria').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(await t.evaluate(() => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1800; const x = c.getContext('2d')!; x.fillStyle = '#7a8ca8'; x.fillRect(0, 0, 2400, 1800); x.fillStyle = '#1d2b45'; x.fillRect(700, 500, 900, 700); return c.toDataURL('image/png').split(',')[1]!; }), 'base64') });
+    await t.locator('.galeria img').waitFor(); await t.getByLabel('Quantidade de câmeras *').fill('8'); await fotoCel('08-celular-sem-internet', true);
+    await t.waitForTimeout(1300); await t.reload(); await t.getByRole('heading', { name: 'Mercado Aurora' }).waitFor();
+    assert.equal(await t.getByLabel('Quantidade de câmeras *').inputValue(), '8', 'digitado sobrevive ao fechar'); assert.ok(await t.getByLabel(/Gravação testada/).isChecked()); await t.locator('.galeria img').waitFor();
+    await t.getByRole('button', { name: 'Concluir atendimento' }).click(); await t.getByText('Preencha "Serviço realizado".').waitFor(); assert.ok(await t.getByRole('button', { name: 'Fazer check-out' }).isDisabled()); await t.getByRole('button', { name: 'Voltar' }).click();
+    await t.getByLabel('Serviço realizado *').fill('Instalação completa e testada'); await t.getByRole('button', { name: 'Concluir atendimento' }).click();
+    const area = (await t.locator('.assinar canvas').boundingBox())!; await t.mouse.move(area.x + 40, area.y + 100); await t.mouse.down(); await t.mouse.move(area.x + 120, area.y + 50, { steps: 6 }); await t.mouse.move(area.x + 220, area.y + 120, { steps: 6 }); await t.mouse.up();
+    await t.getByLabel('Nome de quem assinou *').fill('Marta Lima'); await fotoCel('09-celular-concluir'); await t.getByRole('button', { name: 'Fazer check-out' }).click();
+    await t.locator('.topo .etiqueta', { hasText: 'Concluída' }).waitFor(); await semRolagemLateral(t, 'atendimento');
+    await p.goto(`${s.base}/ordens`); await p.getByRole('link', { name: /Mercado Aurora/ }).first().waitFor(); assert.equal(await p.locator('.linha', { hasText: '#1' }).getByText('Agendada').count(), 1, 'servidor ainda não sabe');
+    await cel.setOffline(false); await t.getByText('Tudo enviado').waitFor({ timeout: 30_000 });
+    await p.getByLabel('Situação').selectOption(''); await p.locator('.linha', { hasText: '#1' }).click(); await p.locator('.topo .etiqueta', { hasText: 'Concluída' }).waitFor();
+    await p.getByRole('link', { name: /Ver no mapa/ }).first().waitFor(); assert.equal(await p.locator('.galeria img').count(), 2); await p.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.galeria img')].every((i) => i.complete && i.naturalWidth > 0));
+    for (const x of ['Check-in', 'Check-out']) assert.equal(await p.locator('.historico strong', { hasText: x }).count(), 1); await p.screenshot({ path: `${PASTA}/10-os-concluida.png`, fullPage: true });
+
+    // Rastreio: expediente o dia todo para o teste valer a qualquer hora.
+    await p.goto(`${s.base}/personalizar`); for (const d of ['Dom']) await p.getByLabel(d, { exact: true }).check(); await p.getByLabel('Início do expediente').fill('00:00'); await p.getByLabel('Fim do expediente').fill('23:59'); await b('Salvar').click(); await p.getByText('Personalização salva.').waitFor();
+    await t.getByRole('link', { name: 'Rastreio' }).click(); await t.getByLabel(/Li e entendi/).check(); await fotoCel('11-celular-rastreio'); await t.getByRole('button', { name: 'Conectar este celular' }).click();
+    const link = (await t.getByRole('link', { name: 'Configurar o app' }).getAttribute('href'))!, cfg = new URLSearchParams(link.split('?')[1]!.split('#')[0]);
+    assert.match(link, /^intent:\/\/config\?.*scheme=org\.traccar\.client/); assert.equal(cfg.get('url'), `${s.base}/api/gps`); await fotoCel('12-celular-conectar');
+    for (let i = 8; i >= 0; i--) assert.equal((await fetch(cfg.get('url')!, { method: 'POST', body: new URLSearchParams({ id: cfg.get('id')!, timestamp: String(Math.floor(Date.now() / 1000) - i * 60), lat: String(-21.17 - i * 0.002), lon: String(-47.81 + (i % 3) * 0.003), speed: '15', batt: '72', accuracy: '9' }) })).status, 200);
+    await t.getByText('Pronto: o primeiro sinal chegou.').waitFor();
+    await p.getByRole('link', { name: 'Mapa' }).click(); await p.getByRole('button', { name: /Rafael Nunes, ao vivo/ }).click(); await p.getByText('72%').waitFor();
+    await p.getByLabel('Trajeto do dia').fill(dia); await p.getByText(/km aproximados/).waitFor(); await p.getByLabel('Início do trajeto').waitFor(); await p.waitForTimeout(900); await foto('13-mapa-trajeto');
 
     // Administrador no celular: todas as telas cabem.
     await p.setViewportSize({ width: 390, height: 844 });
-    for (const r of ['/', '/ordens', '/agenda', '/clientes', '/equipe', '/personalizar']) { await p.goto(s.base + r); await p.locator('#conteudo h1').waitFor(); await semRolagemLateral(p, r); }
-    await foto('11-celular-personalizar');
+    for (const r of ['/', '/ordens', '/agenda', '/clientes', '/equipe', '/personalizar', '/mapa', '/campo', '/rastreio']) { await p.goto(s.base + r); await p.locator('#conteudo h1').waitFor(); await semRolagemLateral(p, r); }
+    await p.goto(s.base); await b('Mais').click(); await p.getByRole('button', { name: 'Personalizar' }).click(); await p.locator('h1', { hasText: 'Personalizar' }).waitFor(); await foto('14-celular-personalizar');
     assert.deepEqual(erros, []);
   } catch (e) { for (const [i, c] of nav.contexts().entries()) for (const pg of c.pages()) await pg.screenshot({ path: `${PASTA}/falha-${i}.png` }); throw e;
   } finally { await nav.close(); s.parar(); }

@@ -25,5 +25,8 @@ writeFileSync(new URL('wrangler.gerado.json', raiz), JSON.stringify({
   workers_dev: true, preview_urls: false, keep_vars: true, observability: { enabled: true },
   assets: { directory: './dist', not_found_handling: 'single-page-application', run_worker_first: ['/api/*'] },
   d1_databases: [{ binding: 'DB', database_name: i.d1Nome, database_id: i.d1Id, migrations_dir: 'migrations' }],
+  // Sem bucket o sistema funciona, mas sem fotos nem assinatura.
+  ...(i.r2Bucket ? { r2_buckets: [{ binding: 'FOTOS', bucket_name: i.r2Bucket }] } : {}),
+  triggers: { crons: ['17 6 * * *'] },
 }, null, 2));
 console.log(`Cliente "${cliente}" (${config.nicho}) preparado para o Worker ${i.worker}.`);

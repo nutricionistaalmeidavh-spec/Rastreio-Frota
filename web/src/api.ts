@@ -7,7 +7,7 @@ export class ErroApi extends Error {
 export async function api<T = any>(rota: string, metodo = 'GET', corpo?: unknown): Promise<T> {
   let r: Response;
   try {
-    r = await fetch(`/api${rota}`, { method: metodo, headers: corpo ? { 'content-type': 'application/json' } : {}, body: corpo ? JSON.stringify(corpo) : undefined });
+    r = await fetch(`/api${rota}`, { method: metodo, headers: corpo && !(corpo instanceof Blob) ? { 'content-type': 'application/json' } : {}, signal: AbortSignal.timeout(corpo instanceof Blob ? 90_000 : rota === '/eu' ? 8_000 : 25_000), body: corpo instanceof Blob ? corpo : corpo ? JSON.stringify(corpo) : undefined });
   } catch { throw new ErroApi(0, null); }
   const c = await r.json().catch(() => null);
   if (!r.ok) {

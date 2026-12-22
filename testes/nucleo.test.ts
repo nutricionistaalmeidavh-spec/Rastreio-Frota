@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { aplicarPersonalizacao, configSchema } from '../core/config.ts';
+import { situacao, distanciaTrajeto, lerTraccar } from '../core/rastreio.ts';
 import { proximosStatus, validarDados } from '../core/ordens.ts';
 
 const ler = (n: string) => configSchema.parse(JSON.parse(readFileSync(`nichos/${n}`, 'utf8')));
@@ -35,4 +36,22 @@ test('técnico não cancela nem reabre', () => {
   assert.deepEqual(proximosStatus('em_atendimento', 'tecnico'), ['concluida']);
   assert.deepEqual(proximosStatus('concluida', 'tecnico'), []);
   assert.deepEqual(proximosStatus('concluida', 'admin'), ['em_atendimento']);
+});
+
+test('expediente segue o fuso da empresa e o horário da posição', () => {
+  const r = cftv.rastreio, em = (h: string) => new Date(`2027-01-11T${h}:00-03:00`); // segunda-feira
+  assert.equal(situacao(r, em('07:59'), []), 'fora'); assert.equal(situacao(r, em('08:00'), []), 'expediente'); assert.equal(situacao(r, em('18:00'), []), 'fora');
+  assert.equal(situacao(r, new Date('2027-01-10T12:00:00-03:00'), []), 'fora', 'domingo');
+  const pausa = { tipo: 'pausa' as const, inicio: em('12:00').toISOString(), fim: em('13:00').toISOString() };
+  assert.equal(situacao(r, em('12:30'), [pausa]), 'pausa'); assert.equal(situacao(r, em('13:00'), [pausa]), 'expediente');
+  assert.equal(situacao(r, em('21:00'), [{ tipo: 'extra', inicio: em('20:00').toISOString(), fim: null }]), 'extra');
+  assert.equal(situacao(r, new Date(+em('20:00') + 13 * 3600e3 - 6 * 3600e3), [{ tipo: 'extra', inicio: em('07:00').toISOString(), fim: null }]), 'fora', 'hora extra esquecida acaba em 12 h');
+});
+
+test('leitura do GPS ignora lixo e o trajeto ignora tremor parado', () => {
+  const q = (s: string) => lerTraccar(new URLSearchParams(s), null).posicoes;
+  assert.equal(q('id=a&lat=0&lon=0&timestamp=1700000000').length, 0); assert.equal(q('id=a&lat=95&lon=1&timestamp=1700000000').length, 0); assert.equal(q('id=a&lat=1&lon=1').length, 0);
+  assert.equal(q('id=a&location=1,2&timestamp=2026-12-01 10:00:00')[0]!.em, '2026-12-01T10:00:00.000Z');
+  const p = (lat: number) => ({ em: '', lat, lng: 0, velocidade: null, precisao: 5, bateria: null });
+  assert.equal(distanciaTrajeto([p(1), p(1.00005), p(1), p(1.0001)]), 0); assert.ok(Math.abs(distanciaTrajeto([p(1), p(1.01)]) - 1112) < 2);
 });

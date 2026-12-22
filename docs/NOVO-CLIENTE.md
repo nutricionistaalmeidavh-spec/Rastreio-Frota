@@ -3,6 +3,7 @@
 1. `npm run novo-cliente -- minha-empresa cftv "Minha Empresa" "#0b6cff"`
 2. Entre na conta Cloudflare do cliente: `npx wrangler login`
 3. Crie o banco com o nome que está em `implantacao.d1Nome`: `npx wrangler d1 create campo-minha-empresa`. Copie o `database_id` para `implantacao.d1Id`.
+   Ative o R2 na conta e crie o bucket de fotos: `npx wrangler r2 bucket create campo-minha-empresa-fotos`. Sem R2, apague `r2Bucket`: o sistema funciona sem fotos nem assinatura.
 4. Publique: `export CLIENTE=minha-empresa && npm run build && npm run publicar`
 5. Grave os segredos (gere valores aleatórios, um para cada cliente):
    - `npx wrangler secret put SEGREDO_SENHAS --config wrangler.gerado.json` (32 ou mais caracteres; guarde cópia segura)

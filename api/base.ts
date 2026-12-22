@@ -4,7 +4,7 @@ import arquivo from '../gerado/config.json';
 import { configSchema, type Config } from '../core/config.ts';
 import type { Perfil } from '../core/ordens.ts';
 
-export type Env = { DB: D1Database; ASSETS: Fetcher; CODIGO_PRIMEIRO_ACESSO?: string; SEGREDO_SENHAS?: string };
+export type Env = { DB: D1Database; ASSETS: Fetcher; FOTOS?: R2Bucket; CODIGO_PRIMEIRO_ACESSO?: string; SEGREDO_SENHAS?: string };
 export type Usuario = { id: string; nome: string; email: string; perfil: Perfil; equipe_id: string | null; trocar_senha: number };
 export type Ctx = { Bindings: Env; Variables: { usuario: Usuario; sessao: string } };
 export type C = Context<Ctx>;
@@ -44,7 +44,7 @@ export const auditar = (c: C, acao: string, alvo: string | null) =>
 export async function lerConfig(db: D1Database): Promise<{ config: Config; revisao: number }> {
   const linha = await db.prepare('SELECT json, revisao FROM personalizacao WHERE id = 1').first<{ json: string; revisao: number }>();
   if (!linha) return { config: configSchema.parse(arquivo), revisao: 0 };
-  return { config: configSchema.parse({ ...JSON.parse(linha.json), nicho: arquivo.nicho }), revisao: linha.revisao };
+  return { config: configSchema.parse({ ...arquivo, ...JSON.parse(linha.json), nicho: arquivo.nicho }), revisao: linha.revisao };
 }
 
 export const soAdmin = async (c: C, next: () => Promise<void>) => {

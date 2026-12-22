@@ -30,5 +30,7 @@ export function cliente(base: string) {
     const novo = r.headers.get('set-cookie'); if (novo) cookie = novo.split(';')[0]!;
     return { status: r.status, corpo: (await r.json()) as any, cookie: novo };
   };
-  return { chamar, entrar: async (email: string, senha: string) => chamar('POST', '/entrar', { email, senha: await derivarSenha(email, senha) }) };
+  const enviar = async (rota: string, corpo: Uint8Array) => { const r = await fetch(`${base}/api${rota}`, { method: 'PUT', headers: { origin: base, cookie }, body: corpo as BodyInit }); return { status: r.status, corpo: (await r.json()) as any }; };
+  const baixar = (rota: string) => fetch(`${base}/api${rota}`, { headers: { cookie } });
+  return { chamar, enviar, baixar, entrar: async (email: string, senha: string) => chamar('POST', '/entrar', { email, senha: await derivarSenha(email, senha) }) };
 }
