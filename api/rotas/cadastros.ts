@@ -1,0 +1,135 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { agora, auditar, corpo, curinga, Falha, id, opcional, pagina, semAcento, soAdmin, type Ctx } from '../base.ts';
+import { aleatorio, hashSenha } from '../seguranca.ts';
+import { derivada, email } from './acesso.ts';
+
+const nome = z.string().trim().min(2, 'Informe o nome').max(120);
+
+// ---------- Equipes e pessoas ----------
+const pessoa = z.object({ nome, telefone: opcional(30), perfil: z.enum(['admin', 'tecnico']), equipe_id: id.nullish().transform((v) => v ?? null) });
+
+export const equipe = new Hono<Ctx>().use(soAdmin)
+  .get('/equipes', async (c) => {
+    const r = await c.env.DB.prepare('SELECT id, nome, ativo FROM equipes ORDER BY ativo DESC, nome').all();
+    return c.json(r.results);
+  })
+  .post('/equipes', async (c) => {
+    const d = await corpo(c, z.object({ id, nome }));
+    await c.env.DB.batch([
+      c.env.DB.prepare('INSERT INTO equipes (id, nome, criado_em) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING').bind(d.id, d.nome, agora()),
+      auditar(c, 'equipe.criada', d.id),
+    ]);
+    return c.json({ id: d.id }, 201);
+  })
+  .put('/equipes/:id', async (c) => {
+    const d = await corpo(c, z.object({ nome, ativo: z.boolean() })), alvo = c.req.param('id');
+    const [r] = await c.env.DB.batch([
+      c.env.DB.prepare('UPDATE equipes SET nome = ?, ativo = ? WHERE id = ?').bind(d.nome, +d.ativo, alvo),
+      auditar(c, 'equipe.alterada', alvo),
+    ]);
+    if (!r!.meta.changes) throw new Falha(404, 'Equipe não encontrada.');
+    return c.json({ ok: true });
+  })
+  .get('/usuarios', async (c) => {
+    const r = await c.env.DB.prepare(
+      'SELECT u.id, u.nome, u.email, u.telefone, u.perfil, u.equipe_id, e.nome equipe, u.ativo FROM usuarios u LEFT JOIN equipes e ON e.id = u.equipe_id ORDER BY u.ativo DESC, u.nome').all();
+    return c.json(r.results);
+  })
+  .post('/usuarios', async (c) => {
+    const d = await corpo(c, pessoa.extend({ id, email, senha: derivada }));
+    if (await c.env.DB.prepare('SELECT 1 FROM usuarios WHERE email = ?').bind(d.email).first()) throw new Falha(409, 'Já existe alguém com esse e-mail.', { campos: { email: 'E-mail já cadastrado.' } });
+    const sal = aleatorio(16);
+    await c.env.DB.batch([
+      c.env.DB.prepare('INSERT INTO usuarios (id, nome, email, telefone, perfil, equipe_id, senha_sal, senha_hash, trocar_senha, criado_em) VALUES (?,?,?,?,?,?,?,?,1,?)')
+        .bind(d.id, d.nome, d.email, d.telefone, d.perfil, d.equipe_id, sal, await hashSenha(c.env, sal, d.senha), agora()),
+      auditar(c, 'usuario.criado', d.id),
+    ]);
+    return c.json({ id: d.id }, 201);
+  })
+  .put('/usuarios/:id', async (c) => {
+    const alvo = c.req.param('id');
+    const d = await corpo(c, pessoa.extend({ ativo: z.boolean() }));
+    if (alvo === c.get('usuario').id && (!d.ativo || d.perfil !== 'admin')) throw new Falha(400, 'Você não pode tirar o seu próprio acesso de administrador.');
+    const [r] = await c.env.DB.batch([
+      c.env.DB.prepare('UPDATE usuarios SET nome = ?, telefone = ?, perfil = ?, equipe_id = ?, ativo = ? WHERE id = ?').bind(d.nome, d.telefone, d.perfil, d.equipe_id, +d.ativo, alvo),
+      ...(d.ativo ? [] : [c.env.DB.prepare('DELETE FROM sessoes WHERE usuario_id = ?').bind(alvo)]),
+      auditar(c, 'usuario.alterado', alvo),
+    ]);
+    if (!r!.meta.changes) throw new Falha(404, 'Pessoa não encontrada.');
+    return c.json({ ok: true });
+  })
+  .post('/usuarios/:id/senha', async (c) => {
+    const alvo = c.req.param('id'), d = await corpo(c, z.object({ senha: derivada }));
+    if (alvo === c.get('usuario').id) throw new Falha(400, 'Para a sua conta, use "Trocar minha senha".');
+    const sal = aleatorio(16);
+    const [r] = await c.env.DB.batch([
+      c.env.DB.prepare('UPDATE usuarios SET senha_sal = ?, senha_hash = ?, trocar_senha = 1 WHERE id = ?').bind(sal, await hashSenha(c.env, sal, d.senha), alvo),
+      c.env.DB.prepare('DELETE FROM sessoes WHERE usuario_id = ?').bind(alvo),
+      auditar(c, 'usuario.senha_redefinida', alvo),
+    ]);
+    if (!r!.meta.changes) throw new Falha(404, 'Pessoa não encontrada.');
+    return c.json({ ok: true });
+  });
+
+// ---------- Clientes e locais ----------
+const cliente = z.object({
+  nome, documento: opcional(30), telefone: opcional(30), observacao: opcional(1000),
+  email: z.union([z.literal(''), email]).nullish().transform((v) => v || null),
+});
+const local = z.object({ apelido: z.string().trim().min(1, 'Dê um nome ao local').max(60), endereco: z.string().trim().min(3, 'Informe o endereço').max(200), cidade: opcional(80), referencia: opcional(200) });
+const buscaCliente = (d: z.infer<typeof cliente>) => semAcento([d.nome, d.documento, d.telefone, d.telefone?.replace(/\D/g, ''), d.email].filter(Boolean).join(' '));
+
+export const clientes = new Hono<Ctx>().use(soAdmin)
+  .get('/', async (c) => {
+    const p = pagina(c), q = c.req.query('busca')?.trim(), ativo = c.req.query('arquivados') === '1' ? 0 : 1;
+    const onde = `ativo = ?${q ? " AND busca LIKE ? ESCAPE '\\'" : ''}`, args = [ativo, ...(q ? [curinga(q)] : [])];
+    const [l, t] = await c.env.DB.batch<any>([
+      c.env.DB.prepare(`SELECT id, nome, documento, telefone, email, ativo FROM clientes WHERE ${onde} ORDER BY nome LIMIT ? OFFSET ?`).bind(...args, p.tamanho, p.pular),
+      c.env.DB.prepare(`SELECT COUNT(*) n FROM clientes WHERE ${onde}`).bind(...args),
+    ]);
+    return c.json({ itens: l!.results, total: t!.results[0].n, pagina: p.n, tamanho: p.tamanho });
+  })
+  .get('/:id', async (c) => {
+    const alvo = c.req.param('id');
+    const [a, b] = await c.env.DB.batch<any>([
+      c.env.DB.prepare('SELECT id, nome, documento, telefone, email, observacao, ativo FROM clientes WHERE id = ?').bind(alvo),
+      c.env.DB.prepare('SELECT id, apelido, endereco, cidade, referencia, ativo FROM locais WHERE cliente_id = ? AND ativo = 1 ORDER BY apelido').bind(alvo),
+    ]);
+    if (!a!.results[0]) throw new Falha(404, 'Cliente não encontrado.');
+    return c.json({ ...a!.results[0], locais: b!.results });
+  })
+  .post('/', async (c) => {
+    const d = await corpo(c, cliente.extend({ id, local: local.extend({ id }).nullish() }));
+    await c.env.DB.batch([
+      c.env.DB.prepare('INSERT INTO clientes (id, nome, busca, documento, telefone, email, observacao, criado_em) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+        .bind(d.id, d.nome, buscaCliente(d), d.documento, d.telefone, d.email, d.observacao, agora()),
+      ...(d.local ? [c.env.DB.prepare('INSERT INTO locais (id, cliente_id, apelido, endereco, cidade, referencia) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+        .bind(d.local.id, d.id, d.local.apelido, d.local.endereco, d.local.cidade, d.local.referencia)] : []),
+      auditar(c, 'cliente.criado', d.id),
+    ]);
+    return c.json({ id: d.id }, 201);
+  })
+  .put('/:id', async (c) => {
+    const alvo = c.req.param('id'), d = await corpo(c, cliente.extend({ ativo: z.boolean() }));
+    const [r] = await c.env.DB.batch([
+      c.env.DB.prepare('UPDATE clientes SET nome = ?, busca = ?, documento = ?, telefone = ?, email = ?, observacao = ?, ativo = ? WHERE id = ?')
+        .bind(d.nome, buscaCliente(d), d.documento, d.telefone, d.email, d.observacao, +d.ativo, alvo),
+      auditar(c, 'cliente.alterado', alvo),
+    ]);
+    if (!r!.meta.changes) throw new Falha(404, 'Cliente não encontrado.');
+    return c.json({ ok: true });
+  })
+  .put('/:id/locais/:local', async (c) => {
+    const { id: dono, local: alvo } = c.req.param(), d = await corpo(c, local.extend({ ativo: z.boolean().default(true) }));
+    if (!id.safeParse(alvo).success) throw new Falha(400, 'Local inválido.');
+    if (!(await c.env.DB.prepare('SELECT 1 FROM clientes WHERE id = ?').bind(dono).first())) throw new Falha(404, 'Cliente não encontrado.');
+    const [r] = await c.env.DB.batch([
+      c.env.DB.prepare(`INSERT INTO locais (id, cliente_id, apelido, endereco, cidade, referencia, ativo) VALUES (?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET apelido = excluded.apelido, endereco = excluded.endereco, cidade = excluded.cidade, referencia = excluded.referencia, ativo = excluded.ativo
+        WHERE locais.cliente_id = excluded.cliente_id`).bind(alvo, dono, d.apelido, d.endereco, d.cidade, d.referencia, +d.ativo),
+      auditar(c, 'local.salvo', alvo),
+    ]);
+    if (!r!.meta.changes) throw new Falha(409, 'Esse local é de outro cliente.');
+    return c.json({ ok: true });
+  });

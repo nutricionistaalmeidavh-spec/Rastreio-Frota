@@ -1,0 +1,20 @@
+{
+  "nicho": "frete",
+  "marca": { "nome": "ArtiSys Fretes", "cor": "#0f766e", "logo": null },
+  "rotulos": {
+    "ordem": "Frete", "ordens": "Fretes", "tecnico": "Motorista", "tecnicos": "Motoristas", "cliente": "Cliente", "clientes": "Clientes",
+    "status": { "aberta": "Aberto", "agendada": "Programado", "em_deslocamento": "Indo coletar", "em_atendimento": "Em transporte", "concluida": "Entregue", "cancelada": "Cancelado" }
+  },
+  "tiposServico": [
+    { "chave": "carga_fechada", "rotulo": "Carga fechada", "duracaoMin": 480 },
+    { "chave": "fracionada", "rotulo": "Carga fracionada", "duracaoMin": 240 },
+    { "chave": "mudanca", "rotulo": "Mudança", "duracaoMin": 360 }
+  ],
+  "campos": [
+    { "chave": "destino", "rotulo": "Endereço de entrega", "tipo": "texto", "grupo": "Rota", "obrigatorio": "criar" },
+    { "chave": "placa", "rotulo": "Placa do veículo", "tipo": "texto", "grupo": "Veículo" },
+    { "chave": "tipo_carga", "rotulo": "Tipo de carga", "tipo": "selecao", "opcoes": ["Seca", "Refrigerada", "Frágil", "Granel"], "grupo": "Carga" },
+    { "chave": "peso_kg", "rotulo": "Peso (kg)", "tipo": "numero", "grupo": "Carga" },
+    { "chave": "recebedor", "rotulo": "Quem recebeu", "tipo": "texto", "grupo": "Entrega", "obrigatorio": "concluir" }
+  ]
+}

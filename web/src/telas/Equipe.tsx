@@ -1,0 +1,62 @@
+import { useState } from 'react';
+import { Copy, Plus } from 'lucide-react';
+import { derivarSenha } from '../../../core/senha.ts';
+import { api, useDados } from '../api.ts';
+import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, useEnvio } from '../ui.tsx';
+import type { Sessao } from './Ordens.tsx';
+
+const provisoria = () => { const a = 'abcdefghjkmnpqrstuvwxyz23456789', l: string[] = []; while (l.length < 12) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n! < 248) l.push(a[n! % 31]!); } return l.join('').replace(/(.{4})(?=.)/g, '$1-'); };
+
+function SenhaPronta({ nome, email, senha }: { nome: string; email: string; senha: string }) {
+  const [ok, setOk] = useState(false), texto = `Acesso ao sistema\nEndereço: ${location.origin}\nE-mail: ${email}\nSenha provisória: ${senha}`;
+  return <div className="form"><p>Envie para {nome}. A senha aparece só agora e será trocada no primeiro acesso.</p><pre>{texto}</pre><div className="acoes"><Botao onClick={async () => { await navigator.clipboard.writeText(texto); setOk(true); }}><Copy size={16} />{ok ? 'Copiado' : 'Copiar acesso'}</Botao></div></div>;
+}
+
+function FormPessoa({ s, atual, equipes, aoFechar, mudou }: { s: Sessao; atual?: any; equipes: any[]; aoFechar: () => void; mudou: () => void }) {
+  const [id] = useState(() => atual?.id ?? crypto.randomUUID()), [senha, setSenha] = useState('');
+  const [f, setF] = useState({ nome: atual?.nome ?? '', email: atual?.email ?? '', telefone: atual?.telefone ?? '', perfil: atual?.perfil ?? 'tecnico', equipe_id: atual?.equipe_id ?? '' }), eu = atual?.id === s.usuario.id;
+  const m = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const salvar = async (ativo: boolean) => {
+    const d = { ...f, equipe_id: f.equipe_id || null };
+    if (atual) { await api(`/usuarios/${id}`, 'PUT', { ...d, ativo }); mudou(); aoFechar(); return; }
+    const p = provisoria(); await api('/usuarios', 'POST', { ...d, id, senha: await derivarSenha(f.email, p) }); mudou(); setSenha(p);
+  };
+  const { ocupado, erro, submeter } = useEnvio(() => salvar(atual ? !!atual.ativo : true)), des = useEnvio(() => salvar(!atual?.ativo));
+  const nova = useEnvio(async () => { const p = provisoria(); await api(`/usuarios/${id}/senha`, 'POST', { senha: await derivarSenha(f.email, p) }); setSenha(p); });
+  const e = erro ?? des.erro ?? nova.erro;
+  return (
+    <Dialogo titulo={senha ? 'Acesso criado' : atual ? atual.nome : 'Adicionar pessoa'} aoFechar={aoFechar}>
+      {senha ? <SenhaPronta nome={f.nome} email={f.email} senha={senha} /> : <form className="form" onSubmit={submeter}><div className="grade">
+        <Campo rotulo="Nome *" erro={e?.campos.nome} inteiro>{(p) => <input {...p} required value={f.nome} onChange={m('nome')} />}</Campo>
+        <Campo rotulo="E-mail *" erro={e?.campos.email} dica={atual ? 'O e-mail de acesso não muda.' : undefined}>{(p) => <input {...p} required type="email" disabled={!!atual} value={f.email} onChange={m('email')} />}</Campo>
+        <Campo rotulo="Telefone">{(p) => <input {...p} type="tel" value={f.telefone} onChange={m('telefone')} />}</Campo>
+        <Campo rotulo="Acesso">{(p) => <select {...p} disabled={eu} value={f.perfil} onChange={m('perfil')}><option value="tecnico">{s.config.rotulos.tecnico}</option><option value="admin">Administrador</option></select>}</Campo>
+        <Campo rotulo="Equipe">{(p) => <select {...p} value={f.equipe_id} onChange={m('equipe_id')}><option value="">Sem equipe</option>{equipes.filter((x) => x.ativo || x.id === f.equipe_id).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>}</Campo>
+      </div>{e && <Alerta>{e.message}</Alerta>}
+        <div className="acoes fixas">{atual && !eu && <><Botao tipo="leve" ocupado={des.ocupado} onClick={() => des.submeter()}>{atual.ativo ? 'Desativar' : 'Reativar'}</Botao><Botao tipo="leve" ocupado={nova.ocupado} onClick={() => nova.submeter()}>Gerar nova senha</Botao></>}<Botao type="submit" ocupado={ocupado}>Salvar</Botao></div></form>}
+    </Dialogo>
+  );
+}
+
+function FormEquipe({ atual, aoFechar, mudou }: { atual?: any; aoFechar: () => void; mudou: () => void }) {
+  const [id] = useState(() => atual?.id ?? crypto.randomUUID()), [nome, setNome] = useState(atual?.nome ?? '');
+  const salvar = async (ativo: boolean) => { await (atual ? api(`/equipes/${id}`, 'PUT', { nome, ativo }) : api('/equipes', 'POST', { id, nome })); mudou(); aoFechar(); };
+  const { ocupado, erro, submeter } = useEnvio(() => salvar(atual ? !!atual.ativo : true)), des = useEnvio(() => salvar(!atual?.ativo));
+  return <Dialogo titulo={atual ? 'Editar equipe' : 'Criar equipe'} aoFechar={aoFechar}><form className="form" onSubmit={submeter}><Campo rotulo="Nome da equipe" erro={erro?.campos.nome}>{(p) => <input {...p} required value={nome} onChange={(e) => setNome(e.target.value)} />}</Campo>{(erro ?? des.erro) && <Alerta>{(erro ?? des.erro)!.message}</Alerta>}<div className="acoes fixas">{atual && <Botao tipo="leve" ocupado={des.ocupado} onClick={() => des.submeter()}>{atual.ativo ? 'Desativar' : 'Reativar'}</Botao>}<Botao type="submit" ocupado={ocupado}>Salvar</Botao></div></form></Dialogo>;
+}
+
+export function Equipe({ s }: { s: Sessao }) {
+  const p = useDados<any[]>('/usuarios'), e = useDados<any[]>('/equipes'), [pessoa, setPessoa] = useState<any>(null), [eq, setEq] = useState<any>(null);
+  if (p.erro || e.erro) return <Falhou erro={(p.erro ?? e.erro)!} tentar={() => { void p.recarregar(); void e.recarregar(); }} />;
+  if (!p.dados || !e.dados) return <Carregando />;
+  return (
+    <>
+      <header className="topo"><h1>Equipe</h1><Botao onClick={() => setPessoa({})}><Plus size={18} />Adicionar pessoa</Botao></header>
+      <div className="lista">{p.dados.map((u) => <button key={u.id} className={`linha simples${u.ativo ? '' : ' apagada'}`} onClick={() => setPessoa(u)}><span className="quem"><strong>{u.nome}</strong><small>{u.email}</small></span><span className="resp"><span>{u.perfil === 'admin' ? 'Administrador' : s.config.rotulos.tecnico}</span><small>{u.ativo ? u.equipe ?? 'Sem equipe' : 'Sem acesso'}</small></span></button>)}</div>
+      <header className="topo menor"><h2>Equipes</h2><Botao tipo="leve" onClick={() => setEq({})}><Plus size={16} />Criar equipe</Botao></header>
+      {e.dados.length ? <div className="lista">{e.dados.map((x) => <button key={x.id} className={`linha simples${x.ativo ? '' : ' apagada'}`} onClick={() => setEq(x)}><span className="quem"><strong>{x.nome}</strong><small>{p.dados!.filter((u) => u.equipe_id === x.id && u.ativo).map((u) => u.nome).join(', ') || 'Ninguém ainda'}{x.ativo ? '' : ' (desativada)'}</small></span></button>)}</div> : <p className="sub">Use equipes quando duas ou mais pessoas atendem juntas.</p>}
+      {pessoa && <FormPessoa s={s} atual={pessoa.id ? pessoa : undefined} equipes={e.dados} aoFechar={() => setPessoa(null)} mudou={p.recarregar} />}
+      {eq && <FormEquipe atual={eq.id ? eq : undefined} aoFechar={() => setEq(null)} mudou={() => { void e.recarregar(); void p.recarregar(); }} />}
+    </>
+  );
+}
