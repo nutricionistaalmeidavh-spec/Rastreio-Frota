@@ -16,7 +16,9 @@ export const gravarEstado = (db: D1Database, chave: string, v: unknown) => db.pr
 export async function avancarBackup(env: Env, novo: string | null, passos: number): Promise<EstadoBackup | null> {
   if (!env.FOTOS) return null;
   let e = await lerEstado<EstadoBackup>(env.DB, 'backup');
-  if (novo && (!e || e.pronto)) e = { dia: novo, indice: 0, ultimo: 0, partes: [], pronto: false, inicio: agora() };
+  // Pedido novo recomeça do zero: uma cópia interrompida não se mistura com dados de hoje.
+  if (novo && e && !e.pronto) await apagar(env, e.dia);
+  if (novo) e = { dia: novo, indice: 0, ultimo: 0, partes: [], pronto: false, inicio: agora() };
   if (!e || e.pronto) return e;
   for (let i = 0; i < passos && !e.pronto; i++) {
     const tabela = TABELAS[e.indice]!;

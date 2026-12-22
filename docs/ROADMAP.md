@@ -33,7 +33,7 @@ Limite conhecido: o envio acontece com o app aberto. O iPhone não permite envio
 
 ## P4: entrega
 - [x] Relatórios por período, responsável e serviço; PDF da OS; importação e exportação CSV
-- [x] Backup diário no R2 (14 dias) com restauração testada em banco vazio. Fotos e posições ficam fora
+- [x] Cópia dos dados sob demanda, com restauração testada em banco vazio. Sem rotina automática. Fotos e posições ficam fora
 - [x] Termo de ciência da localização em PDF (modelo, precisa de revisão jurídica) e [manual](MANUAL.md)
 - [ ] Treinamento com o cliente (roteiro no manual)
 

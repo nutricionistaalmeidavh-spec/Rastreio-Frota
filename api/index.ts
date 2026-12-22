@@ -6,7 +6,6 @@ import { auditar, corpo, Falha, lerConfig, soAdmin, type Ctx, type Env } from '.
 import { conta, exigirSessao, publicas } from './rotas/acesso.ts';
 import { clientes, equipe } from './rotas/cadastros.ts';
 import { campo } from './rotas/campo.ts';
-import { avancarBackup } from './backup.ts';
 import { enviarSinal } from './central.ts';
 import { entradaSuporte, entrega } from './rotas/entrega.ts';
 import { gps, limpar, rastreio } from './rotas/rastreio.ts';
@@ -78,9 +77,7 @@ app.route('/api', equipe);
 /** De hora em hora. Cada parte é independente: uma falha não impede as outras. */
 async function rotina(env: Env, quando: Date) {
   const tentar = async (nome: string, f: () => Promise<unknown>) => { try { await f(); } catch (e) { console.error(JSON.stringify({ nivel: 'erro', rotina: nome, mensagem: (e as Error).message })); } };
-  const manha = quando.getUTCHours() === 6;
-  if (manha) await tentar('limpeza', () => limpar(env));
-  await tentar('backup', () => avancarBackup(env, manha ? quando.toISOString().slice(0, 10) : null, 6));
+  if (quando.getUTCHours() === 6) await tentar('limpeza', () => limpar(env));
   await tentar('central', () => enviarSinal(env));
 }
 

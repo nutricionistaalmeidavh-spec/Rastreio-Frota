@@ -217,6 +217,11 @@ test('importação acha repetidos, aceita reenvio e busca longa não quebra', as
   const c = (await adm.chamar('GET', "/clientes?busca=d'avila")).corpo.itens[0]; assert.equal((await adm.chamar('GET', `/clientes/${c.id}`)).corpo.locais[0].endereco, 'Rua C, 5');
 });
 
+test('rotina de hora em hora não faz cópia sozinha', async () => {
+  const r = await fetch(`${s.base}/cdn-cgi/handler/scheduled?cron=17+*+*+*+*&time=${Date.UTC(2026, 11, 23, 6, 17)}`); assert.equal(r.status, 200);
+  const b = (await adm.chamar('GET', '/backup')).corpo; assert.equal(b.lista.length, 0); assert.equal(b.andamento, null);
+});
+
 test('backup baixado volta inteiro em um banco vazio', async () => {
   let r = (await adm.chamar('POST', '/backup', {})).corpo; for (let i = 0; !r.pronto && i < 20; i++) r = (await adm.chamar('POST', '/backup', { continuar: true })).corpo;
   assert.ok(r.pronto); const lista = (await adm.chamar('GET', '/backup')).corpo.lista; assert.equal(lista.length, 1);

@@ -19,9 +19,9 @@
 - O horário e os dias de rastreio ficam em **Personalizar**. Fora deles nada é gravado, salvo hora extra iniciada pela própria pessoa.
 - Em **Equipe**, baixe o **Termo de localização em PDF** de cada pessoa, recolha a assinatura e guarde. O texto é um modelo: peça para seu advogado ou contador revisar.
 
-**Backup**
-- É feito sozinho todo dia, com os 14 mais recentes guardados.
-- Baixe uma cópia por mês em **Dados e suporte** e guarde fora do sistema. O arquivo tem dados de clientes: guarde em lugar seguro.
+**Cópia dos dados**
+- Não é automática. Em **Dados e suporte**, use **Fazer cópia agora** e depois baixe.
+- Uma vez por mês é um bom ritmo. O arquivo tem dados de clientes: guarde em lugar seguro.
 - Fotos e histórico de posições não entram no arquivo.
 
 **Suporte**: a ArtiSys só entra se você criar um link em **Acesso de suporte**. Ele tem prazo e pode ser encerrado a qualquer momento.
@@ -43,7 +43,10 @@
 4. Pausar o rastreio e conferir no mapa que parou.
 5. PDF da ordem, relatório, cópia do backup e termos assinados.
 
-## Restaurar um backup (ArtiSys)
+## Restaurar (ArtiSys)
+Para desfazer um erro dos últimos 7 dias, use o Time Travel do D1: `npx wrangler d1 time-travel restore <banco> --timestamp=<hora>`. Ele volta o banco **inteiro** para aquela hora.
+
+Para usar uma cópia baixada:
 O backup só entra em banco **vazio**, para nunca passar por cima de dados.
 1. Baixe a cópia em **Dados e suporte**.
 2. Crie um banco novo e troque `implantacao.d1Id` no arquivo do cliente.

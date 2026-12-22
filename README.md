@@ -34,9 +34,9 @@ npm run test:tela    # fluxo completo no Chrome
 - Volume: uma posição por minuto em 10 h dá cerca de 600 requisições por pessoa por dia.
 - O fundo do mapa vem do OpenFreeMap. Se ele cair, pontos e trajeto continuam aparecendo.
 
-## Backup, suporte e Central
-- A rotina roda de hora em hora: às 6h UTC limpa posições vencidas e começa o backup; nas demais continua o que faltou e envia o sinal.
-- `api/backup.ts` grava em `backups/<dia>/` no R2, em partes, com o índice por último. `scripts/restaurar.mjs` restaura em banco vazio.
+## Cópia, suporte e Central
+- A rotina roda de hora em hora: às 6h UTC limpa posições vencidas; em todas envia o sinal. Não há backup automático: o administrador faz a cópia pelo botão.
+- Para erro recente, o próprio D1 volta no tempo (Time Travel: 7 dias no plano gratuito, 30 no pago). `api/backup.ts` grava em `backups/<dia>/` no R2, em partes, com o índice por último. `scripts/restaurar.mjs` restaura em banco vazio.
 - `api/central.ts` envia o sinal para a Central ArtiSys. A lista do que vai está em `sinal()` e aparece para o administrador.
 
 ## Cliente novo
