@@ -52,6 +52,6 @@ Para usar uma cópia baixada:
 O backup só entra em banco **vazio**, para nunca passar por cima de dados.
 1. Baixe a cópia em **Dados e suporte**.
 2. Crie um banco novo e troque `implantacao.d1Id` no arquivo do cliente.
-3. `export CLIENTE=<id> && npm run build && npm run publicar`
+3. No painel de licenças, abra o cliente em **Campo e Rastreio** e toque em **Publicar de novo**
 4. `node scripts/restaurar.mjs backup-AAAA-MM-DD.json --remote`. O script confere a quantidade de registros de cada tabela.
 5. Mantenha o mesmo `SEGREDO_SENHAS`; com outro, ninguém entra. As fotos continuam no bucket e voltam a aparecer.
