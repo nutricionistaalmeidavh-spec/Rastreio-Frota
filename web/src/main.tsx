@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CalendarDays, ClipboardList, Download, Ellipsis, House, LocateFixed, Map as MapaIcone, Navigation, KeyRound, LogOut, Palette, Users, UsersRound } from 'lucide-react';
+import { CalendarDays, ChartColumn, Database, ClipboardList, Download, Ellipsis, House, LocateFixed, Map as MapaIcone, Navigation, KeyRound, LogOut, Palette, Users, UsersRound } from 'lucide-react';
 import '@fontsource-variable/inter';
 import './estilo.css';
 import type { Status } from '../../core/config.ts';
@@ -14,6 +14,8 @@ import { Mapa } from './telas/Mapa.tsx';
 import { Agenda } from './telas/Agenda.tsx';
 import { Clientes } from './telas/Clientes.tsx';
 import { Entrar, TrocarSenha } from './telas/Entrar.tsx';
+import { Dados } from './telas/Dados.tsx';
+import { Relatorios } from './telas/Relatorios.tsx';
 import { Equipe } from './telas/Equipe.tsx';
 import { DetalheOrdem, Linha, Ordens, type Sessao } from './telas/Ordens.tsx';
 import { Personalizar } from './telas/Personalizar.tsx';
@@ -51,20 +53,25 @@ function App() {
       try { const i = await api('/inicio'); aplicarCor(i.marca.cor); document.title = i.marca.nome; setS(null); setInicio(i); } catch (x) { setErro((x as Error).message); }
     }
   }, []);
-  useEffect(() => { void abrir(); addEventListener('sessao-terminou', abrir); return () => removeEventListener('sessao-terminou', abrir); }, [abrir]);
+  useEffect(() => {
+    // Link de suporte: troca o código por uma sessão com prazo e some com ele do endereço.
+    void (async () => { const t = location.pathname === '/suporte' ? location.hash.slice(1) : ''; if (t) { history.replaceState(null, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); try { await api('/suporte/entrar', 'POST', { token: t }); } catch (e) { return setErro((e as Error).message); } } await abrir(); })();
+    addEventListener('sessao-terminou', abrir); return () => removeEventListener('sessao-terminou', abrir);
+  }, [abrir]);
   const campo = useCampo();
   if (erro) return <main className="entrada"><Falhou erro={erro} tentar={abrir} /></main>;
   if (!s) return inicio ? <Entrar marca={inicio.marca} primeiro={inicio.primeiroAcesso} pronto={abrir} /> : <main className="entrada"><Carregando /></main>;
   if ((s.usuario as any).trocar_senha) return <main className="entrada"><div className="cartao vidro"><Marca marca={s.config.marca} /><h1>Crie sua senha</h1><TrocarSenha obrigatoria email={s.usuario.email} pronto={abrir} /></div></main>;
   const configCampo = campo.pacote?.config ?? s.config;
   const adm = s.usuario.perfil === 'admin', r = s.config.rotulos;
-  const menu = (adm ? [['/', 'Início', House], ['/ordens', r.ordens, ClipboardList], ['/agenda', 'Agenda', CalendarDays], ['/mapa', 'Mapa', MapaIcone], ['/campo', 'Meu dia', Navigation], ['/rastreio', 'Rastreio', LocateFixed], ['/clientes', r.clientes, UsersRound], ['/equipe', 'Equipe', Users], ['/personalizar', 'Personalizar', Palette]] : [['/campo', 'Meu dia', Navigation], ['/rastreio', 'Rastreio', LocateFixed]]) as [string, string, typeof House][];
+  const menu = (adm ? [['/', 'Início', House], ['/ordens', r.ordens, ClipboardList], ['/agenda', 'Agenda', CalendarDays], ['/mapa', 'Mapa', MapaIcone], ['/campo', 'Meu dia', Navigation], ['/rastreio', 'Rastreio', LocateFixed], ['/clientes', r.clientes, UsersRound], ['/equipe', 'Equipe', Users], ['/relatorios', 'Relatórios', ChartColumn], ['/dados', 'Dados e suporte', Database], ['/personalizar', 'Personalizar', Palette]] : [['/campo', 'Meu dia', Navigation], ['/rastreio', 'Rastreio', LocateFixed]]) as [string, string, typeof House][];
   const noCelular = adm ? 4 : 9, aqui = (p: string) => p === '/' ? caminho === '/' : caminho.startsWith(p) || (!adm && p === '/campo' && caminho === '/');
   const sair = async () => { if (campo.fila.length && !window.confirm(`Há ${campo.fila.length} envios guardados neste celular. Eles só seguem quando você entrar de novo aqui. Sair mesmo assim?`)) return; try { await api('/sair', 'POST'); } catch (e) { if ((e as ErroApi).status !== 401) { window.alert('Conecte à internet para sair com segurança.'); return; } } setConta(false); parar(); await esquecerSessao(); navegar('/'); void abrir(); };
   const ordem = caminho.match(/^\/ordens\/([\w-]+)$/)?.[1];
   const visita = caminho.match(/^\/campo\/([\w-]+)$/)?.[1];
   const tela = visita ? <Atendimento key={visita} id={visita} config={configCampo} /> : caminho === '/campo' || (!adm && caminho !== '/rastreio') ? <MeuDia config={configCampo} /> : caminho === '/rastreio' ? <MeuRastreio /> : caminho === '/mapa' ? <Mapa />
     : ordem ? <DetalheOrdem key={ordem} s={s} id={ordem} /> : caminho === '/' ? <Inicio s={s} /> : caminho === '/ordens' ? <Ordens s={s} /> : caminho === '/agenda' ? <Agenda s={s} />
+    : caminho === '/relatorios' ? <Relatorios s={s} /> : caminho === '/dados' ? <Dados s={s} />
     : adm && caminho === '/clientes' ? <Clientes s={s} /> : adm && caminho === '/equipe' ? <Equipe s={s} />
     : adm && caminho === '/personalizar' ? <Personalizar s={s} mudou={(config, revisaoConfig) => { setS({ ...s, config, revisaoConfig }); aplicarCor(config.marca.cor); document.title = config.marca.nome; }} />
     : <Vazio titulo="Página não encontrada"><Botao onClick={() => navegar('/')}>Ir para o início</Botao></Vazio>;
@@ -73,7 +80,7 @@ function App() {
       <aside><Marca marca={s.config.marca} />
         <nav aria-label="Principal">{menu.map(([p, n, I], i) => { return <a key={p} href={p} className={i >= noCelular ? 'so-grande' : ''} aria-current={aqui(p) ? 'page' : undefined} onClick={(e) => { e.preventDefault(); navegar(p); }}><I size={20} aria-hidden /><span>{n}</span></a>; })}{adm && <button className="mais" aria-current={menu.slice(noCelular).some(([p]) => aqui(p)) ? 'page' : undefined} onClick={() => setMais(true)}><Ellipsis size={20} aria-hidden /><span>Mais</span></button>}</nav>
         <button className="conta" onClick={() => setConta(true)}><b aria-hidden>{s.usuario.nome[0]}</b><span>{s.usuario.nome}<small>{adm ? 'Administrador' : r.tecnico}</small></span></button></aside>
-      <main id="conteudo">{tela}</main>
+      <main id="conteudo">{(s.usuario as any).suporte && <p className="aviso">Acesso de suporte ArtiSys, autorizado pelo administrador e com prazo.</p>}{tela}</main>
       {mais && <Dialogo titulo="Mais" aoFechar={() => setMais(false)}><div className="form"><div className="mais-lista">{menu.slice(noCelular).map(([p, n, I]) => <button key={p} onClick={() => { setMais(false); navegar(p); }}><I size={20} aria-hidden />{n}</button>)}</div></div></Dialogo>}
       {conta && <Conta s={s} aoFechar={() => setConta(false)} sair={sair} />}
     </div>

@@ -32,14 +32,16 @@ Limite conhecido: o envio acontece com o app aberto. O iPhone não permite envio
 - [ ] Homologar 2 a 3 dias de jornada em Android e iPhone: bateria, falhas e requisições por dia
 
 ## P4: entrega
-- [ ] Relatórios, PDF da OS, importação e exportação CSV
-- [ ] Backup diário com restauração testada
-- [ ] Termo de ciência do rastreamento em PDF (LGPD), manual, treinamento
+- [x] Relatórios por período, responsável e serviço; PDF da OS; importação e exportação CSV
+- [x] Backup diário no R2 (14 dias) com restauração testada em banco vazio. Fotos e posições ficam fora
+- [x] Termo de ciência da localização em PDF (modelo, precisa de revisão jurídica) e [manual](MANUAL.md)
+- [ ] Treinamento com o cliente (roteiro no manual)
 
 ## P5: Painel central ArtiSys
-Vinculado ao painel que já existe no Obra na Mão, em vez de criar outro. Fazer depois de P4.
-- [ ] Levantar o que o painel do Obra na Mão já tem e reaproveitar login, clientes e licenças
-- [ ] Cadastro das instalações: cliente, nicho, endereço, versão, plano
-- [ ] Saúde de cada uma: no ar ou não, versão atual, uso perto do limite gratuito
-- [ ] Integração por chave própria de cada instalação, revogável, só com dados técnicos: nunca OS, clientes, fotos ou posições
-- [ ] Acesso de suporte só com autorização do cliente, com prazo e registro. Sem superadmin escondido
+Fica dentro da Central ArtiSys do Obra na Mão, na seção **Campo e Rastreio**, com o login que já existe lá.
+- [x] Instalação envia sinal de hora em hora, só com números técnicos, ligada e desligada pelo administrador
+- [x] Acesso de suporte só com autorização do cliente, com prazo e registro. Sem superadmin escondido
+- [x] Central: cadastro das instalações, chave própria revogável, no ar ou sem sinal, versão, backup e uso (PR no repo do Obra na Mão)
+- [ ] Publicar a Central e ligar a instalação de demonstração
+
+Ideias para depois: cobrança e licença por instalação, aviso automático quando uma instalação ficar sem sinal.

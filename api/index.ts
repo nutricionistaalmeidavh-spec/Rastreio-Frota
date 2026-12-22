@@ -6,6 +6,9 @@ import { auditar, corpo, Falha, lerConfig, soAdmin, type Ctx, type Env } from '.
 import { conta, exigirSessao, publicas } from './rotas/acesso.ts';
 import { clientes, equipe } from './rotas/cadastros.ts';
 import { campo } from './rotas/campo.ts';
+import { avancarBackup } from './backup.ts';
+import { enviarSinal } from './central.ts';
+import { entradaSuporte, entrega } from './rotas/entrega.ts';
 import { gps, limpar, rastreio } from './rotas/rastreio.ts';
 import { ordens } from './rotas/ordens.ts';
 
@@ -38,6 +41,7 @@ app.get('/api/saude', async (c) => {
   return c.json({ ok: true, configurado: !!(c.env.SEGREDO_SENHAS && c.env.CODIGO_PRIMEIRO_ACESSO) });
 });
 app.route('/api', publicas);
+app.route('/api', entradaSuporte);
 app.get('/api/manifesto.webmanifest', async (c) => {
   const { config: { marca } } = await lerConfig(c.env.DB);
   return c.json({ id: '/', name: marca.nome, short_name: marca.nome.slice(0, 18), lang: 'pt-BR', start_url: '/', scope: '/', display: 'standalone', background_color: '#f4f6fa', theme_color: '#ffffff',
@@ -64,10 +68,20 @@ app.put('/api/config', soAdmin, async (c) => {
   if (!r!.meta.changes) throw new Falha(409, 'Outra pessoa mudou a personalização. Recarregue a página.', { codigo: 'REVISAO' });
   return c.json({ config: nova, revisaoConfig: revisao + 1 });
 });
+app.route('/api', entrega);
 app.route('/api', campo);
 app.route('/api', rastreio);
 app.route('/api', ordens);
 app.route('/api/clientes', clientes);
 app.route('/api', equipe);
 
-export default { fetch: app.fetch, scheduled: (_e, env, ctx) => ctx.waitUntil(limpar(env)) } satisfies ExportedHandler<Env>;
+/** De hora em hora. Cada parte é independente: uma falha não impede as outras. */
+async function rotina(env: Env, quando: Date) {
+  const tentar = async (nome: string, f: () => Promise<unknown>) => { try { await f(); } catch (e) { console.error(JSON.stringify({ nivel: 'erro', rotina: nome, mensagem: (e as Error).message })); } };
+  const manha = quando.getUTCHours() === 6;
+  if (manha) await tentar('limpeza', () => limpar(env));
+  await tentar('backup', () => avancarBackup(env, manha ? quando.toISOString().slice(0, 10) : null, 6));
+  await tentar('central', () => enviarSinal(env));
+}
+
+export default { fetch: app.fetch, scheduled: (e, env, ctx) => ctx.waitUntil(rotina(env, new Date(e.scheduledTime))) } satisfies ExportedHandler<Env>;

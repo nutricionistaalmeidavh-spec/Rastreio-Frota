@@ -1,9 +1,9 @@
 # Rastreio-Frota (base ArtiSys Campo)
 
-Base única para empresas com equipe na rua: clientes, ordens de serviço, agenda app do técnico que funciona sem internet e rastreamento no expediente.
+Base única para empresas com equipe na rua: clientes, ordens de serviço, agenda, app do técnico que funciona sem internet e rastreamento no expediente.
 Um código só atende vários nichos. Cada cliente recebe a própria instalação, com banco, marca e campos próprios.
 
-**Pronto:** P0 a P3, faltando homologar em celulares reais. **Ainda não existe:** relatórios, PDF e backup (P4) e painel central (P5). Veja [docs/ROADMAP.md](docs/ROADMAP.md).
+**Pronto:** P0 a P4 e o lado da instalação do painel central (P5), faltando homologar em celulares reais. Veja [docs/ROADMAP.md](docs/ROADMAP.md) e o [manual de uso](docs/MANUAL.md).
 
 ## Como se organiza
 | Pasta | Conteúdo |
@@ -33,6 +33,11 @@ npm run test:tela    # fluxo completo no Chrome
 - O Traccar Client oficial envia para `/api/gps`. Quem decide se grava é o horário da posição, no fuso da empresa.
 - Volume: uma posição por minuto em 10 h dá cerca de 600 requisições por pessoa por dia.
 - O fundo do mapa vem do OpenFreeMap. Se ele cair, pontos e trajeto continuam aparecendo.
+
+## Backup, suporte e Central
+- A rotina roda de hora em hora: às 6h UTC limpa posições vencidas e começa o backup; nas demais continua o que faltou e envia o sinal.
+- `api/backup.ts` grava em `backups/<dia>/` no R2, em partes, com o índice por último. `scripts/restaurar.mjs` restaura em banco vazio.
+- `api/central.ts` envia o sinal para a Central ArtiSys. A lista do que vai está em `sinal()` e aparece para o administrador.
 
 ## Cliente novo
 [docs/NOVO-CLIENTE.md](docs/NOVO-CLIENTE.md)

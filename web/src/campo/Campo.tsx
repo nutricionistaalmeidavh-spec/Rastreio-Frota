@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Camera, Check, CloudOff, CloudUpload, Image, MapPin, Phone, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Camera, FileText, Check, CloudOff, CloudUpload, Image, MapPin, Phone, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import { checklistDoTipo, type Config, type Status } from '../../../core/config.ts';
 import { faltaParaConcluir } from '../../../core/campo.ts';
 import { encerrada, validarDados, type Dados } from '../../../core/ordens.ts';
@@ -140,6 +140,7 @@ export function Atendimento({ id, config }: { id: string; config: Config }) {
         <input ref={camera} type="file" accept="image/*" capture="environment" hidden aria-label="Câmera" onChange={(x) => { void fotos(x.target.files).then(() => { if (camera.current) camera.current.value = ''; }); }} /><input ref={galeria} type="file" accept="image/*" multiple hidden aria-label="Galeria" onChange={(x) => { void fotos(x.target.files).then(() => { if (galeria.current) galeria.current.value = ''; }); }} /></>}
       {o.anexos.length > 0 ? <div className="galeria">{o.anexos.map((a: any) => <Miniatura key={a.id} ordem={o.id} a={a} apagar={trabalhando ? () => apagar(a) : undefined} />)}</div> : <p className="sub">{config.conclusao.fotosMinimas ? `Pelo menos ${config.conclusao.fotosMinimas} para concluir.` : 'Nenhuma foto ainda.'}</p>}</section>}
     {trabalhando && dados && <section className="cartao"><h2>Preenchimento</h2><CamposOS config={config} tipo={o.tipo} dados={dados} mudar={setDados} erros={Object.fromEntries(Object.entries(validarDados(config, o.tipo, dados, 'criar', o.dados).erros).filter(([k]) => dados[k] !== undefined).map(([k, v]) => [`dados.${k}`, v]))} momento="concluir" /></section>}
+    {o.status === 'concluida' && !e.fila.some((i) => i.ordemId === o.id) && <Botao tipo="leve" ocupado={indo === 'pdf'} onClick={async () => { setErro(''); setIndo('pdf'); try { await (await import('../pdf.ts')).pdfOrdem(o, config); } catch (x) { setErro((x as Error).message); } finally { setIndo(''); } }}><FileText size={16} />Enviar PDF ao {config.rotulos.cliente.toLowerCase()}</Botao>}
     {!encerrada(o.status) && <div className="acao-campo">
       {['aberta', 'agendada'].includes(o.status) && <Botao tipo="leve" ocupado={indo === 'a_caminho'} disabled={!!indo} onClick={() => agir('a_caminho')}>Estou a caminho</Botao>}
       {!trabalhando && <Botao ocupado={indo === 'check_in'} disabled={!!indo} onClick={() => agir('check_in')}>{indo === 'check_in' ? 'Buscando localização' : 'Fazer check-in'}</Botao>}

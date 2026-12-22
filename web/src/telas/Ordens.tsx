@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, MapPin, Pencil, Phone, Plus, Search } from 'lucide-react';
+import { ArrowLeft, FileText, MapPin, Pencil, Phone, Plus, Search } from 'lucide-react';
 import type { Config, Status } from '../../../core/config.ts';
 import { encerrada, type Dados } from '../../../core/ordens.ts';
 import { api, dataHora, ErroApi, navegar, paraCampo, useAtraso, useDados } from '../api.ts';
@@ -135,7 +135,7 @@ function MudarStatus({ s, o, para, aoFechar, pronto }: { s: Sessao; o: any; para
 export function DetalheOrdem({ s, id }: { s: Sessao; id: string }) {
   const { dados: o, erro, recarregar } = useDados(`/ordens/${id}`), [editar, setEditar] = useState(false), [mudar, setMudar] = useState<Status | null>(null), r = s.config.rotulos;
   const rapido = useEnvio(async () => {});
-  const [indo, setIndo] = useState<Status | null>(null);
+  const [indo, setIndo] = useState<Status | null>(null), pdf = useEnvio(async () => { await (await import('../pdf.ts')).pdfOrdem(o, s.config); });
   const ir = async (para: Status) => {
     if (['concluida', 'cancelada', 'aberta'].includes(para) || o.status === 'concluida') return setMudar(para);
     if (indo) return; setIndo(para); rapido.setErro(null);
@@ -152,10 +152,11 @@ export function DetalheOrdem({ s, id }: { s: Sessao; id: string }) {
     <>
       <button className="link voltar" onClick={() => navegar('/ordens')}><ArrowLeft size={17} />{r.ordens}</button>
       <header className="topo"><div><h1>{o.cliente}</h1><p className="sub">{r.ordem} #{o.numero}, {tipoDe(s.config, o.tipo)}</p></div><span className="sinais"><Prioridade p={o.prioridade} /><Etiqueta status={o.status} config={s.config} /></span></header>
-      {rapido.erro && <Alerta>{rapido.erro.message}</Alerta>}
+      {pdf.erro && <Alerta>{pdf.erro.message}</Alerta>}{rapido.erro && <Alerta>{rapido.erro.message}</Alerta>}
       <div className="barra">
         {o.proximos.filter((p: Status) => p !== 'cancelada').map((p: Status, i: number, l: Status[]) => <Botao key={p} tipo={i === l.length - 1 ? 'principal' : 'leve'} ocupado={indo === p} onClick={() => ir(p)}>{o.status === 'concluida' ? 'Reabrir' : ['concluida', 'aberta'].includes(p) ? ACAO[p] : `${ACAO[p]}: ${r.status[p]}`}</Botao>)}
         {s.usuario.perfil === 'admin' && !encerrada(o.status) && <Botao tipo="leve" onClick={() => setEditar(true)}><Pencil size={16} />Editar</Botao>}
+        <Botao tipo="leve" ocupado={pdf.ocupado} onClick={() => pdf.submeter()}><FileText size={16} />Gerar PDF</Botao>
         {o.proximos.includes('cancelada') && <Botao tipo="leve" onClick={() => ir('cancelada')}>Cancelar {r.ordem}</Botao>}
       </div>
       <div className="colunas">

@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { derivarSenha } from '../core/senha.ts';
 
 export const CODIGO = 'codigo-de-teste';
-export async function subir(porta: number) {
-  const pasta = mkdtempSync(join(tmpdir(), 'campo-'));
-  writeFileSync('.dev.vars', `CODIGO_PRIMEIRO_ACESSO=${CODIGO}\nSEGREDO_SENHAS=${'x'.repeat(40)}\n`);
+export async function subir(porta: number, op: { pasta?: string } = {}) {
+  const pasta = op.pasta ?? mkdtempSync(join(tmpdir(), 'campo-'));
+  writeFileSync('.dev.vars', `CODIGO_PRIMEIRO_ACESSO=${CODIGO}\nSEGREDO_SENHAS=${'x'.repeat(40)}\nCENTRAL_URL=http://localhost:8799\n`);
   const cfg = ['--config', 'wrangler.gerado.json', '--persist-to', pasta];
   execFileSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', ...cfg], { stdio: 'pipe', env: { ...process.env, CI: '1' } });
-  const p = spawn('npx', ['wrangler', 'dev', '--port', String(porta), '--inspector-port', String(porta + 1000), ...cfg], { stdio: 'pipe', detached: true });
+  const p = spawn('npx', ['wrangler', 'dev', '--port', String(porta), '--test-scheduled', '--inspector-port', String(porta + 1000), ...cfg], { stdio: 'pipe', detached: true });
   let log = ''; p.stdout.on('data', (d) => (log += d)); p.stderr.on('data', (d) => (log += d));
   const base = `http://localhost:${porta}`;
   for (let i = 0; ; i++) {
