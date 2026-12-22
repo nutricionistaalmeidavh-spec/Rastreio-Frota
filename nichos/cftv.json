@@ -1,6 +1,6 @@
 {
   "nicho": "cftv",
-  "marca": { "nome": "ArtiSys Campo", "cor": "#0b6cff", "logo": null },
+  "marca": { "nome": "ArtiSys Campo", "cor": "#f5b301", "logo": null },
   "rotulos": {
     "ordem": "OS", "ordens": "Ordens de serviço", "tecnico": "Técnico", "tecnicos": "Técnicos", "cliente": "Cliente", "clientes": "Clientes",
     "status": { "aberta": "Aberta", "agendada": "Agendada", "em_deslocamento": "A caminho", "em_atendimento": "Em atendimento", "concluida": "Concluída", "cancelada": "Cancelada" }

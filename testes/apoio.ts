@@ -21,6 +21,12 @@ export async function subir(porta: number, op: { pasta?: string } = {}) {
   return { base, log: () => log, parar: () => { try { process.kill(-p.pid!); } catch { /* já parou */ } rmSync(pasta, { recursive: true, force: true }); } };
 }
 
+/** Sessão de suporte: é com ela que a ArtiSys personaliza. */
+export async function suporte(base: string, adm: ReturnType<typeof cliente>) {
+  const x = cliente(base), link = (await adm.chamar('POST', '/suporte', { horas: 1 })).corpo.link as string;
+  await x.chamar('POST', '/suporte/entrar', { token: link.split('#')[1] }); return x;
+}
+
 export function cliente(base: string) {
   let cookie = '';
   const chamar = async (metodo: string, rota: string, corpo?: unknown, cab: Record<string, string> = {}) => {

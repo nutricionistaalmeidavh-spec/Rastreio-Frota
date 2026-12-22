@@ -75,6 +75,10 @@ export const configSchema = z.object({
   rastreio: rastreioSchema.default(() => rastreioSchema.parse({})),
 });
 
+/** A parte do rastreio que o próprio cliente ajusta. O resto da configuração é da ArtiSys. */
+export const expedienteSchema = z.object({ dias: z.array(z.number().int().min(0).max(6)).max(7).transform((d) => [...new Set(d)].sort()), inicio: horario, fim: horario })
+  .refine((r) => r.inicio < r.fim, { message: 'O fim precisa ser depois do início', path: ['fim'] });
+
 export type Campo = z.infer<typeof campoSchema>;
 export type TipoServico = z.infer<typeof tipoServicoSchema>;
 export type ItemChecklist = z.infer<typeof checklistSchema>;

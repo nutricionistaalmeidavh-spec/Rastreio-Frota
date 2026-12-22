@@ -1,6 +1,6 @@
 {
   "nicho": "frete",
-  "marca": { "nome": "ArtiSys Fretes", "cor": "#0f766e", "logo": null },
+  "marca": { "nome": "ArtiSys Fretes", "cor": "#f5b301", "logo": null },
   "rotulos": {
     "ordem": "Frete", "ordens": "Fretes", "tecnico": "Motorista", "tecnicos": "Motoristas", "cliente": "Cliente", "clientes": "Clientes",
     "status": { "aberta": "Aberto", "agendada": "Programado", "em_deslocamento": "Indo coletar", "em_atendimento": "Em transporte", "concluida": "Entregue", "cancelada": "Cancelado" }

@@ -3,8 +3,8 @@
 ## Para o administrador
 
 **Primeiro dia**
-1. Abra o endereço enviado pela ArtiSys, informe o código de primeiro acesso e crie sua conta. O código serve uma vez só.
-2. Em **Personalizar**, coloque logo, cores, tipos de serviço e os campos da ordem.
+1. Abra o endereço enviado pela ArtiSys, entre com a senha provisória e crie a sua.
+2. Em **Expediente**, confira os dias e o horário em que a equipe é acompanhada.
 3. Em **Equipe**, adicione cada pessoa e passe a senha provisória. Ela troca no primeiro acesso.
 4. Em **Dados e suporte**, importe seus clientes por planilha CSV. Há um modelo para baixar, e você confere tudo antes de gravar.
 
@@ -18,7 +18,7 @@
 - **Relatórios**: totais do período, por responsável e por serviço, com planilha para baixar.
 
 **Localização da equipe**
-- O horário e os dias de rastreio ficam em **Personalizar**, aba **Rastreio**. Fora deles nada é gravado, salvo hora extra iniciada pela própria pessoa.
+- O horário e os dias de rastreio ficam em **Expediente**. Fora deles nada é gravado, salvo hora extra iniciada pela própria pessoa.
 - Em **Equipe**, baixe o **Termo de localização em PDF** de cada pessoa, recolha a assinatura e guarde. O texto é um modelo: peça para seu advogado ou contador revisar.
 
 **Cópia dos dados**
@@ -26,7 +26,7 @@
 - Uma vez por mês é um bom ritmo. O arquivo tem dados de clientes: guarde em lugar seguro.
 - Fotos e histórico de posições não entram no arquivo.
 
-**Suporte**: a ArtiSys só entra se você criar um link em **Acesso de suporte**. Ele tem prazo e pode ser encerrado a qualquer momento.
+**Suporte**: a ArtiSys só entra se você criar um link em **Acesso de suporte**. Ele tem prazo e pode ser encerrado a qualquer momento. Use também quando quiser mudar marca, campos ou serviços.
 
 ## Para o técnico
 

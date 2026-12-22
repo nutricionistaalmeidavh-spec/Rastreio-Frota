@@ -15,7 +15,7 @@ Um código só atende vários nichos. Cada cliente recebe a própria instalaçã
 | `clientes/` | Ajustes e destino de publicação de cada cliente |
 | `migrations/` | Banco, sempre aditivo |
 
-A configuração soma três camadas: **nicho**, **cliente** e o que o administrador muda em **Personalizar**. O que é salvo no painel passa a valer sobre os arquivos.
+A configuração soma três camadas: **nicho**, **cliente** e o que a ArtiSys salva em **Personalizar**, com o acesso de suporte autorizado. O que é salvo ali passa a valer sobre os arquivos. O cliente muda só o **Expediente**, guardado à parte.
 Nunca altere `core/`, `api/` ou `web/` para atender um cliente só: crie um campo ou uma opção de configuração.
 
 ## Rodar

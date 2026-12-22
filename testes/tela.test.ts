@@ -43,8 +43,12 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
     await b('Salvar mesmo assim').click(); await p.getByText('OS #2').waitFor();
     await p.getByRole('link', { name: 'Agenda' }).click(); await p.locator('.evento:visible').first().waitFor(); assert.equal(await p.locator('.evento:visible').count(), 2); await foto('05-agenda');
 
-    await p.getByRole('link', { name: 'Personalizar' }).click(); await p.getByLabel('Nome da empresa').fill('Aurora Segurança'); await p.getByLabel('Cor principal').fill('#f2b705');
-    await p.getByRole('tab', { name: 'Campos' }).click(); await b('Criar campo').click(); await p.getByLabel('Nome do campo').fill('Altura da instalação'); await b('Pronto').click(); await foto('06-personalizar'); await b('Salvar').click(); await p.getByText('Personalização salva').waitFor();
+    // Personalizar é da ArtiSys: não aparece para o cliente, só para quem entra pelo link que ele autorizou.
+    assert.equal(await p.getByRole('link', { name: 'Personalizar' }).count(), 0); await p.goto(`${s.base}/personalizar`); await p.getByText('Página não encontrada').waitFor();
+    await p.goto(`${s.base}/dados`); await b('Autorizar').click(); const entrada = await p.locator('pre').innerText(), ca = await nav.newContext({ locale: 'pt-BR' }), a = await ca.newPage(), ba = (n: string) => a.getByRole('button', { name: n, exact: true }); a.setDefaultTimeout(15_000); await a.goto(entrada); await a.getByText('Acesso de suporte ArtiSys').waitFor();
+    await a.getByRole('link', { name: 'Personalizar' }).click(); await a.getByLabel('Nome da empresa').fill('Aurora Segurança'); await a.getByLabel('Cor principal').fill('#f2b705');
+    await a.getByRole('tab', { name: 'Campos' }).click(); await ba('Criar campo').click(); await a.getByLabel('Nome do campo').fill('Altura da instalação'); await ba('Pronto').click(); await a.screenshot({ path: `${PASTA}/06-personalizar.png`, fullPage: true }); await ba('Salvar').click(); await a.getByText('Personalização salva').waitFor();
+    await ca.close(); await b('Encerrar acesso agora').click(); await b('Autorizar').waitFor(); await p.goto(s.base); await p.getByText('Aurora Segurança').first().waitFor();
     await p.getByRole('link', { name: 'Clientes' }).click(); await b(/Mercado Aurora/).click(); await p.getByText('Rua das Palmeiras, 120').waitFor(); await b('Fechar').click();
 
     // Técnico no celular.
@@ -76,7 +80,7 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
     for (const x of ['Check-in', 'Check-out']) assert.equal(await p.locator('.historico strong', { hasText: x }).count(), 1); await p.screenshot({ path: `${PASTA}/10-os-concluida.png`, fullPage: true });
 
     // Rastreio: expediente o dia todo para o teste valer a qualquer hora.
-    await p.goto(`${s.base}/personalizar`); await p.getByRole('tab', { name: 'Rastreio' }).click(); for (const d of ['Dom']) await p.getByLabel(d, { exact: true }).check(); await p.getByLabel('Início do expediente').fill('00:00'); await p.getByLabel('Fim do expediente').fill('23:59'); await b('Salvar').click(); await p.getByText('Personalização salva').waitFor();
+    await p.getByRole('link', { name: 'Expediente' }).click(); for (const d of ['Dom']) await p.getByLabel(d, { exact: true }).check(); await p.getByLabel('Início do expediente').fill('00:00'); await p.getByLabel('Fim do expediente').fill('23:59'); await foto('11-expediente'); await b('Salvar').click(); await p.getByText('Expediente salvo').waitFor();
     await t.getByRole('link', { name: 'Rastreio' }).click(); await t.getByLabel(/Li e entendi/).check(); await fotoCel('11-celular-rastreio'); await t.getByRole('button', { name: 'Conectar este celular' }).click();
     const link = (await t.getByRole('link', { name: 'Configurar o app' }).getAttribute('href'))!, cfg = new URLSearchParams(link.split('?')[1]!.split('#')[0]);
     assert.match(link, /^intent:\/\/config\?.*scheme=org\.traccar\.client/); assert.equal(cfg.get('url'), `${s.base}/api/gps`); await fotoCel('12-celular-conectar');
@@ -114,8 +118,8 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
 
     // Administrador no celular: todas as telas cabem.
     await p.setViewportSize({ width: 390, height: 844 });
-    for (const r of ['/', '/ordens', '/agenda', '/clientes', '/equipe', '/personalizar', '/mapa', '/campo', '/rastreio', '/relatorios', '/dados']) { await p.goto(s.base + r); await p.locator('#conteudo h1').waitFor(); await semRolagemLateral(p, r); }
-    await p.goto(s.base); await b('Mais').click(); await p.getByRole('button', { name: 'Personalizar' }).click(); await p.locator('h1', { hasText: 'Personalizar' }).waitFor(); await foto('14-celular-personalizar');
+    for (const r of ['/', '/ordens', '/agenda', '/clientes', '/equipe', '/expediente', '/mapa', '/campo', '/rastreio', '/relatorios', '/dados']) { await p.goto(s.base + r); await p.locator('#conteudo h1').waitFor(); await semRolagemLateral(p, r); }
+    await p.goto(s.base); await b('Mais').click(); await p.getByRole('button', { name: 'Expediente' }).click(); await p.locator('h1', { hasText: 'Expediente' }).waitFor(); await foto('14-celular-expediente');
     assert.deepEqual(erros, []);
   } catch (e) { for (const [i, c] of nav.contexts().entries()) for (const pg of c.pages()) await pg.screenshot({ path: `${PASTA}/falha-${i}.png` }); throw e;
   } finally { await nav.close(); s.parar(); }

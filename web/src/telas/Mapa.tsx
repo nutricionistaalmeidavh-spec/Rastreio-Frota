@@ -18,7 +18,7 @@ export function Mapa() {
   const mostrar = p && dia ? [] : gente.filter((x) => x.posicao && ['ao_vivo', 'sem_sinal'].includes(x.estado));
   return <>
     <header className="topo"><div><h1>Mapa</h1><p className="sub">{erro ? 'Sem conexão. Mostrando a última atualização.' : `Atualizado às ${hora(d.em)}`}</p></div></header>
-    {!d.ativo && <Alerta>O rastreio está desligado. Ligue em Personalizar para receber posições.</Alerta>}{aviso && <Alerta>{aviso}</Alerta>}
+    {!d.ativo && <Alerta>O rastreio está desligado nesta instalação. Fale com a ArtiSys para ligar.</Alerta>}{aviso && <Alerta>{aviso}</Alerta>}
     <div className="mapa-tela">{mostrar.length || trajeto?.posicoes.length || trajeto?.eventos.length ? <div className="mapa"><Suspense fallback={<div className="mapa-espera" />}><Tela pessoas={mostrar} escolhido={sel} escolher={setSel} trajeto={trajeto} /></Suspense></div>
       : <div className="mapa sem"><MapPinOff size={30} aria-hidden /><strong>{p && dia ? 'Escolha um dia com posições' : 'Ninguém com sinal agora'}</strong><p>{p && dia ? '' : 'O mapa abre quando alguém da equipe estiver no expediente com o celular conectado.'}</p></div>}
       <div className="mapa-lado">{p ? <section className="cartao"><button className="link voltar" onClick={() => { setSel(null); setDia(''); }}>Ver todos</button><h2>{p.nome}</h2><span className={`etiqueta e-${p.estado}`}>{ESTADO[p.estado]}</span>
