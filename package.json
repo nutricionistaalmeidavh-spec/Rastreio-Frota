@@ -15,7 +15,8 @@
     "test": "node --test testes/nucleo.test.ts testes/api.test.ts",
     "test:tela": "node --test testes/tela.test.ts testes/montador.test.ts",
     "test:volume": "npm run preparar && node --test testes/volume.test.ts",
-    "publicar": "wrangler d1 migrations apply DB --remote --config wrangler.gerado.json && wrangler deploy --config wrangler.gerado.json && wrangler d1 migrations apply DB --remote --config wrangler.central.json && wrangler deploy --config wrangler.central.json"
+    "publicar": "wrangler d1 migrations apply DB --remote --config wrangler.gerado.json && wrangler deploy --config wrangler.gerado.json",
+    "publicar:central": "wrangler d1 migrations apply DB --remote --config wrangler.central.json && wrangler deploy --config wrangler.central.json"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",

@@ -23,6 +23,7 @@ A instalação aparece sozinha em **Campo e Rastreio**, com versão e saúde.
 ## Como funciona por dentro
 `central/` é o Worker `artisys-campo-central`, sem endereço público. O painel de licenças (repo OBRANAMAOCOMERCIAL) confirma que é o proprietário e repassa o pedido por ligação interna. Ele guarda os clientes no banco próprio e o pacote da versão mais nova, gerado a cada merge na `main` por `scripts/empacotar.mjs`.
 
+- Este Worker e a demonstração têm publicações automáticas separadas na Cloudflare (`npm run publicar:central` e `npm run publicar`). Nunca junte as duas no mesmo comando: a Cloudflare força o nome do projeto, e uma grava por cima da outra.
 - `CHAVE_COFRE`, segredo desse Worker, cifra o acesso à Cloudflare. Se for trocado, basta ligar o montador de novo.
 - `SEGREDO_SENHAS` e o código de primeiro acesso nascem na conta do cliente e não são guardados aqui. Apagar o Worker do cliente apaga o `SEGREDO_SENHAS`, e todas as senhas precisariam ser refeitas.
 
