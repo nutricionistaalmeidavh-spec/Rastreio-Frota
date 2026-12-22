@@ -1,5 +1,5 @@
 {
   "nicho": "cftv",
   "ajustes": { "marca": { "nome": "Campo Demonstração", "cor": "#0b6cff" } },
-  "implantacao": { "worker": "rastreio-frota", "d1Nome": "rastreio-frota", "d1Id": "7878e11f-556e-4cf8-a30e-013fad4934cb" }
+  "implantacao": { "worker": "rastreio-frota", "d1Nome": "rastreio-frota", "d1Id": "7878e11f-556e-4cf8-a30e-013fad4934cb", "r2Bucket": "rastreio-frota-fotos" }
 }

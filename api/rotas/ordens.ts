@@ -23,9 +23,9 @@ const ordem = z.object({
   }
 });
 type Entrada = z.infer<typeof ordem>;
-type Linha = Record<string, any> & { id: string; status: Status; revisao: number; dados: string; tipo: string };
+export type Linha = Record<string, any> & { id: string; status: Status; revisao: number; dados: string; checklist: string; tipo: string };
 
-const SELECAO = `SELECT o.*, c.nome cliente, c.telefone cliente_telefone, l.apelido local, l.endereco, l.cidade, l.referencia, t.nome tecnico, e.nome equipe
+export const SELECAO = `SELECT o.*, c.nome cliente, c.telefone cliente_telefone, l.apelido local, l.endereco, l.cidade, l.referencia, t.nome tecnico, e.nome equipe
   FROM ordens o JOIN clientes c ON c.id = o.cliente_id LEFT JOIN locais l ON l.id = o.local_id
   LEFT JOIN usuarios t ON t.id = o.tecnico_id LEFT JOIN equipes e ON e.id = o.equipe_id`;
 const RESUMO = `SELECT o.id, o.numero, o.tipo, o.prioridade, o.status, o.inicio_previsto, o.fim_previsto, o.tecnico_id, o.equipe_id, o.revisao,
@@ -36,11 +36,21 @@ const RESUMO = `SELECT o.id, o.numero, o.tipo, o.prioridade, o.status, o.inicio_
 /** O técnico enxerga só o que é dele ou da equipe dele. */
 const alcance = (u: Usuario): [string, unknown[]] => u.perfil === 'admin' ? ['1=1', []] : ['(o.tecnico_id = ? OR (o.equipe_id IS NOT NULL AND o.equipe_id = ?))', [u.id, u.equipe_id]];
 
-async function buscar(c: C, alvo: string): Promise<Linha> {
+export async function buscar(c: C, alvo: string): Promise<Linha> {
   const [onde, args] = alcance(c.get('usuario'));
   const o = await c.env.DB.prepare(`${SELECAO} WHERE o.id = ? AND ${onde}`).bind(alvo, ...args).first<Linha>();
   if (!o) throw new Falha(404, 'Ordem não encontrada.');
   return o;
+}
+
+export async function detalhe(c: C, alvo: string) {
+  const o = await buscar(c, alvo);
+  const [h, a] = await c.env.DB.batch<any>([
+    c.env.DB.prepare('SELECT h.tipo, h.de, h.para, h.observacao, h.em, h.recebido_em, u.nome quem FROM ordem_eventos h JOIN usuarios u ON u.id = h.usuario_id WHERE h.ordem_id = ? ORDER BY h.id DESC LIMIT 100').bind(o.id),
+    c.env.DB.prepare('SELECT id, tipo, momento, legenda, criado_em FROM anexos WHERE ordem_id = ? ORDER BY criado_em').bind(o.id),
+  ]);
+  const { busca: _b, ...resto } = o;
+  return { ...resto, dados: JSON.parse(o.dados), checklist: JSON.parse(o.checklist), historico: h!.results, anexos: a!.results, proximos: proximosStatus(o.status, c.get('usuario').perfil) };
 }
 
 async function conferirVinculos(c: C, d: Entrada, antes?: Linha) {
@@ -134,10 +144,7 @@ export const ordens = new Hono<Ctx>()
     return c.json({ pessoas: p!.results, equipes: e!.results });
   })
   .get('/ordens/:id', async (c) => {
-    const o = await buscar(c, c.req.param('id'));
-    const h = await c.env.DB.prepare('SELECT h.tipo, h.de, h.para, h.observacao, h.em, u.nome quem FROM ordem_eventos h JOIN usuarios u ON u.id = h.usuario_id WHERE h.ordem_id = ? ORDER BY h.id DESC LIMIT 100').bind(o.id).all();
-    const { busca: _b, ...resto } = o;
-    return c.json({ ...resto, dados: JSON.parse(o.dados), historico: h.results, proximos: proximosStatus(o.status, c.get('usuario').perfil) });
+    return c.json(await detalhe(c, c.req.param('id')));
   })
   .post('/ordens', soAdmin, async (c) => {
     const d = await corpo(c, ordem.and(z.object({ id })));
@@ -176,9 +183,9 @@ export const ordens = new Hono<Ctx>()
     if (!r!.meta.changes) throw new Falha(409, MUDOU, { codigo: 'REVISAO' });
     return c.json({ ok: true });
   })
-  .post('/ordens/:id/status', async (c) => {
+  .post('/ordens/:id/status', soAdmin, async (c) => {
     const d = await corpo(c, z.object({ para: z.enum(STATUS), revisao: z.number().int(), observacao: opcional(500), dados: z.record(z.string(), z.unknown()).nullish() }));
-    const u = c.get('usuario'), o = await buscar(c, c.req.param('id'));
+    const u = c.get('usuario'), o = await buscar(c, c.req.param('id')!);
     if (o.revisao !== d.revisao) throw new Falha(409, MUDOU, { codigo: 'REVISAO' });
     if (!proximosStatus(o.status, u.perfil).includes(d.para)) throw new Falha(409, 'Essa mudança não é permitida agora.');
     let dados = o.dados;
@@ -190,7 +197,8 @@ export const ordens = new Hono<Ctx>()
     const para = d.para === 'aberta' ? statusPelaAgenda('aberta', !!o.inicio_previsto) : d.para, t = agora();
     const [r] = await c.env.DB.batch([
       c.env.DB.prepare(`UPDATE ordens SET status=?1, dados=?2, iniciada_em = CASE WHEN ?1='em_atendimento' THEN COALESCE(iniciada_em, ?3) ELSE iniciada_em END,
-        concluida_em = CASE WHEN ?1='concluida' THEN ?3 ELSE NULL END, atualizado_em=?3, revisao=revisao+1 WHERE id=?4 AND revisao=?5`)
+        concluida_em = CASE WHEN ?1='concluida' THEN ?3 ELSE NULL END,
+        check_out_em = CASE WHEN ?1='em_atendimento' THEN NULL ELSE check_out_em END, atualizado_em=?3, revisao=revisao+1 WHERE id=?4 AND revisao=?5`)
         .bind(para, dados, t, o.id, d.revisao),
       eventoSe(c, o.id, d.revisao + 1, t, 'status', o.status, para, d.observacao),
     ]);

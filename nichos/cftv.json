@@ -23,5 +23,13 @@
     { "chave": "metros_cabo", "rotulo": "Cabo usado (metros)", "tipo": "numero", "grupo": "Atendimento", "tipos": ["instalacao", "manutencao", "ponto_rede"] },
     { "chave": "acesso_remoto", "rotulo": "Acesso pelo celular configurado", "tipo": "sim_nao", "grupo": "Atendimento", "tipos": ["instalacao", "troca_gravador"] },
     { "chave": "servico_feito", "rotulo": "Serviço realizado", "tipo": "texto_longo", "grupo": "Atendimento", "obrigatorio": "concluir" }
-  ]
+  ],
+  "checklist": [
+    {"chave": "teste_imagem", "rotulo": "Imagem de todas as câmeras conferida", "tipos": ["instalacao", "manutencao", "troca_gravador"], "obrigatorio": true},
+    {"chave": "gravacao", "rotulo": "Gravação testada", "tipos": ["instalacao", "troca_gravador"], "obrigatorio": true},
+    {"chave": "data_hora", "rotulo": "Data e hora do gravador ajustadas", "tipos": ["instalacao", "manutencao", "troca_gravador"], "obrigatorio": false},
+    {"chave": "orientacao", "rotulo": "Cliente orientado a usar o sistema", "tipos": ["instalacao", "troca_gravador"], "obrigatorio": false},
+    {"chave": "limpeza", "rotulo": "Local limpo e organizado", "tipos": [], "obrigatorio": false}
+  ],
+  "conclusao": { "assinatura": "opcional", "fotosMinimas": 0 }
 }

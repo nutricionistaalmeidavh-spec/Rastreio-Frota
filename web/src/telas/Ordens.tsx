@@ -6,6 +6,7 @@ import { api, dataHora, ErroApi, navegar, paraCampo, useAtraso, useDados } from 
 import { Alerta, Botao, Campo, Carregando, Dialogo, Etiqueta, Falhou, Paginas, Prioridade, useEnvio, Vazio } from '../ui.tsx';
 import { CamposOS, mostrarValor } from './CamposOS.tsx';
 import { FormCliente } from './Clientes.tsx';
+import { Miniatura } from '../campo/Campo.tsx';
 
 export type Sessao = { usuario: { id: string; nome: string; email: string; perfil: 'admin' | 'tecnico' }; config: Config; revisaoConfig: number };
 export const tipoDe = (c: Config, chave: string) => c.tiposServico.find((t) => t.chave === chave)?.rotulo ?? chave;
@@ -113,7 +114,7 @@ export function FormOrdem({ s, ordem: o, aoFechar, pronto }: { s: Sessao; ordem?
 }
 
 const ACAO: Partial<Record<Status, string>> = { em_deslocamento: 'Marcar', em_atendimento: 'Marcar', concluida: 'Concluir', cancelada: 'Cancelar', aberta: 'Reabrir' };
-const FEITO: Record<string, string> = { criada: 'Criada', alterada: 'Dados alterados', reagendada: 'Agenda alterada' };
+const FEITO: Record<string, string> = { criada: 'Criada', alterada: 'Dados alterados', reagendada: 'Agenda alterada', a_caminho: 'A caminho', check_in: 'Check-in', salvar: 'Preenchimento', check_out: 'Check-out' };
 
 function MudarStatus({ s, o, para, aoFechar, pronto }: { s: Sessao; o: any; para: Status; aoFechar: () => void; pronto: () => void }) {
   const [obs, setObs] = useState(''), [dados, setDados] = useState<Dados>(o.dados), concluir = para === 'concluida';
@@ -144,6 +145,8 @@ export function DetalheOrdem({ s, id }: { s: Sessao; id: string }) {
   if (!o) return <Carregando />;
   const respostas = s.config.campos.filter((c) => o.dados[c.chave] !== undefined);
   const mapa = o.endereco && `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([o.endereco, o.cidade].filter(Boolean).join(', '))}`;
+  const itens = s.config.checklist.filter((c) => o.checklist[c.chave] !== undefined || (c.ativo && o.check_in_em && (!c.tipos.length || c.tipos.includes(o.tipo))));
+  const ponto = (em: string, k: 'check_in' | 'check_out') => em && <>{dataHora(em)}<br />{o[`${k}_lat`] != null ? <a className="link" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${o[`${k}_lat`]},${o[`${k}_lng`]}`}>Ver no mapa{o[`${k}_precisao`] ? ` (precisão de ${o[`${k}_precisao`]} m)` : ''}</a> : <small>Sem localização</small>}</>;
   const dado = (t: string, v: any) => v ? <div><dt>{t}</dt><dd>{v}</dd></div> : null;
   return (
     <>
@@ -158,12 +161,14 @@ export function DetalheOrdem({ s, id }: { s: Sessao; id: string }) {
       <div className="colunas">
         <section className="cartao"><h2>Atendimento</h2><dl>
           {dado('Responsável', responsavel(o))}{dado('Previsto', o.inicio_previsto ? `${dataHora(o.inicio_previsto)} até ${dataHora(o.fim_previsto)}` : 'Sem data')}
-          {dado('Iniciado', dataHora(o.iniciada_em))}{dado('Concluído', dataHora(o.concluida_em))}{dado('Observações', o.descricao)}
+          {o.check_in_em ? dado('Check-in', ponto(o.check_in_em, 'check_in')) : dado('Iniciado', dataHora(o.iniciada_em))}{o.check_out_em ? dado('Check-out', ponto(o.check_out_em, 'check_out')) : dado('Concluído', dataHora(o.concluida_em))}{dado('Observações', o.descricao)}
         </dl>
           {(mapa || o.cliente_telefone) && <div className="contatos">{mapa && <a href={mapa} target="_blank" rel="noreferrer"><MapPin size={18} /><span>{o.endereco}{o.cidade ? `, ${o.cidade}` : ''}{o.referencia && <small>{o.referencia}</small>}</span></a>}{o.cliente_telefone && <a href={`tel:${o.cliente_telefone.replace(/[^\d+]/g, '')}`}><Phone size={18} />{o.cliente_telefone}</a>}</div>}
         </section>
         <section className="cartao"><h2>Detalhes do serviço</h2>{respostas.length ? <dl>{respostas.map((c) => <div key={c.chave}><dt>{c.rotulo}</dt><dd>{mostrarValor(o.dados[c.chave])}</dd></div>)}</dl> : <p className="sub">Nada preenchido ainda.</p>}</section>
-        <section className="cartao"><h2>Histórico</h2><ol className="historico">{o.historico.map((h: any, i: number) => <li key={i}><strong>{h.tipo === 'status' ? r.status[h.para as Status] : FEITO[h.tipo]}</strong><small>{h.quem}, {dataHora(h.em)}</small>{h.observacao && <p>{h.observacao}</p>}</li>)}</ol></section>
+        {itens.length > 0 && <section className="cartao"><h2>Checklist</h2><ul className="feitos">{itens.map((c) => <li key={c.chave} className={o.checklist[c.chave] ? 'sim' : ''}><span aria-hidden>{o.checklist[c.chave] ? '✓' : '–'}</span>{c.rotulo}<span className="so-leitor">{o.checklist[c.chave] ? ': feito' : ': não marcado'}</span></li>)}</ul></section>}
+        {o.anexos.length > 0 && <section className="cartao"><h2>Fotos e assinatura</h2><div className="galeria">{o.anexos.map((a: any) => <Miniatura key={a.id} ordem={o.id} a={a} />)}</div></section>}
+        <section className="cartao"><h2>Histórico</h2><ol className="historico">{o.historico.map((h: any, i: number) => <li key={i}><strong>{h.tipo === 'status' ? r.status[h.para as Status] : FEITO[h.tipo]}</strong><small>{h.quem}, {dataHora(h.em)}{h.recebido_em && Date.parse(h.recebido_em) - Date.parse(h.em) > 300_000 ? ` (chegou ${dataHora(h.recebido_em)})` : ''}</small>{h.observacao && <p>{h.observacao}</p>}</li>)}</ol></section>
       </div>
       {editar && <FormOrdem s={s} ordem={o} aoFechar={() => setEditar(false)} pronto={() => { setEditar(false); void recarregar(); }} />}
       {mudar && <MudarStatus s={s} o={o} para={mudar} aoFechar={() => setMudar(null)} pronto={() => { setMudar(null); void recarregar(); }} />}

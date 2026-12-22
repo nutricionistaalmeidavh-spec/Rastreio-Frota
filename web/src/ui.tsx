@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { LoaderCircle, X } from 'lucide-react';
 import type { Config, Status } from '../../core/config.ts';
@@ -6,7 +6,8 @@ import { ErroApi } from './api.ts';
 
 export function Dialogo({ titulo, aoFechar, children, largo }: { titulo: string; aoFechar: () => void; children: ReactNode; largo?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId();
-  useEffect(() => { ref.current?.showModal(); }, []);
+  // Antes dos efeitos dos filhos: quem mede a tela lá dentro precisa da janela já aberta.
+  useLayoutEffect(() => { ref.current?.showModal(); }, []);
   // Vai para o fim da página: um formulário aberto dentro de outro não fica aninhado no HTML.
   return createPortal(
     <dialog ref={ref} className={largo ? 'largo' : ''} aria-labelledby={id} onCancel={(e) => { if (e.target === ref.current) { e.preventDefault(); aoFechar(); } }}>
@@ -69,5 +70,13 @@ export function aplicarCor(cor: string) {
   for (let i = 0; i < 20 && contraste(escura, '#ffffff') < 5; i++) escura = '#' + [1, 3, 5].map((k) => Math.round(parseInt(escura.slice(k, k + 2), 16) * 0.9).toString(16).padStart(2, '0')).join('');
   const s = document.documentElement.style;
   s.setProperty('--cor', cor); s.setProperty('--cor-texto', escura); s.setProperty('--sobre-cor', contraste(cor, '#ffffff') >= 4.5 ? '#ffffff' : '#0b1526');
+}
+/** Ícone do app: a logo sobre branco ou a inicial sobre a cor da empresa. */
+export async function gerarIcone(marca: Config['marca']): Promise<string | null> {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d')!;
+  x.fillStyle = marca.logo ? '#ffffff' : marca.cor; x.fillRect(0, 0, 512, 512);
+  if (marca.logo) { const i = new Image(); i.src = marca.logo; await i.decode(); const f = Math.min(340 / i.width, 340 / i.height), w = i.width * f, h = i.height * f; x.drawImage(i, (512 - w) / 2, (512 - h) / 2, w, h); }
+  else { x.fillStyle = contraste(marca.cor, '#ffffff') >= 4.5 ? '#ffffff' : '#0b1526'; x.font = '700 260px "Inter Variable", system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(marca.nome.trim()[0]?.toUpperCase() ?? 'C', 256, 270); }
+  const u = c.toDataURL('image/png'); return u.length < 195_000 ? u : null;
 }
 export const Marca = ({ marca }: { marca: Config['marca'] }) => <span className="marca">{marca.logo ? <img src={marca.logo} alt="" /> : <b aria-hidden>{marca.nome.trim()[0]?.toUpperCase()}</b>}<span>{marca.nome}</span></span>;

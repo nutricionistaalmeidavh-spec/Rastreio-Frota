@@ -51,7 +51,7 @@ const temAdmin = async (db: D1Database) => !!(await db.prepare("SELECT 1 FROM us
 export const publicas = new Hono<Ctx>()
   .get('/inicio', async (c) => {
     const { config } = await lerConfig(c.env.DB);
-    return c.json({ marca: config.marca, primeiroAcesso: !(await temAdmin(c.env.DB)) });
+    return c.json({ marca: { ...config.marca, icone: null }, primeiroAcesso: !(await temAdmin(c.env.DB)) });
   })
   .post('/primeiro-acesso', async (c) => {
     const d = await corpo(c, z.object({ codigo: z.string().max(200), nome: z.string().trim().min(2, 'Informe seu nome').max(80), email, senha: derivada }));

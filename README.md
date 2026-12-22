@@ -1,9 +1,9 @@
 # Rastreio-Frota (base ArtiSys Campo)
 
-Base única para empresas com equipe na rua: clientes, ordens de serviço, agenda e, nas próximas fases, app offline e rastreamento.
+Base única para empresas com equipe na rua: clientes, ordens de serviço, agenda app do técnico que funciona sem internet e rastreamento no expediente.
 Um código só atende vários nichos. Cada cliente recebe a própria instalação, com banco, marca e campos próprios.
 
-**Pronto:** P0 e P1. **Ainda não existe:** app offline com check-in (P2) e rastreamento GPS (P3). Veja [docs/ROADMAP.md](docs/ROADMAP.md).
+**Pronto:** P0 a P3, faltando homologar em celulares reais. **Ainda não existe:** relatórios, PDF e backup (P4) e painel central (P5). Veja [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Como se organiza
 | Pasta | Conteúdo |
@@ -26,6 +26,13 @@ npm run dev          # CLIENTE=demo por padrão
 npm test             # regras e API, com banco real local
 npm run test:tela    # fluxo completo no Chrome
 ```
+
+## App do técnico e rastreio
+- `core/campo.ts` e `core/rastreio.ts` têm as regras, iguais no celular e no servidor.
+- Cada ação em campo é um comando com identificador próprio; o servidor aplica cada um uma vez só (`api/rotas/campo.ts`).
+- O Traccar Client oficial envia para `/api/gps`. Quem decide se grava é o horário da posição, no fuso da empresa.
+- Volume: uma posição por minuto em 10 h dá cerca de 600 requisições por pessoa por dia.
+- O fundo do mapa vem do OpenFreeMap. Se ele cair, pontos e trajeto continuam aparecendo.
 
 ## Cliente novo
 [docs/NOVO-CLIENTE.md](docs/NOVO-CLIENTE.md)

@@ -16,5 +16,10 @@
     { "chave": "tipo_carga", "rotulo": "Tipo de carga", "tipo": "selecao", "opcoes": ["Seca", "Refrigerada", "Frágil", "Granel"], "grupo": "Carga" },
     { "chave": "peso_kg", "rotulo": "Peso (kg)", "tipo": "numero", "grupo": "Carga" },
     { "chave": "recebedor", "rotulo": "Quem recebeu", "tipo": "texto", "grupo": "Entrega", "obrigatorio": "concluir" }
-  ]
+  ],
+  "checklist": [
+    {"chave": "carga_conferida", "rotulo": "Carga conferida na coleta", "tipos": [], "obrigatorio": true},
+    {"chave": "carga_presa", "rotulo": "Carga amarrada e protegida", "tipos": [], "obrigatorio": true}
+  ],
+  "conclusao": { "assinatura": "opcional", "fotosMinimas": 0 }
 }
