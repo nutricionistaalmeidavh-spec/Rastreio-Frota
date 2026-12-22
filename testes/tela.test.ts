@@ -44,7 +44,7 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
     await p.getByRole('link', { name: 'Agenda' }).click(); await p.locator('.evento:visible').first().waitFor(); assert.equal(await p.locator('.evento:visible').count(), 2); await foto('05-agenda');
 
     assert.equal(await p.getByRole('link', { name: 'Personalizar' }).count(), 0);
-    await p.getByRole('link', { name: 'Clientes' }).click(); await b(/Mercado Aurora/).click(); await p.getByText('Rua das Palmeiras, 120').waitFor(); await b('Fechar').click();
+    await p.getByRole('link', { name: 'Clientes' }).click(); await p.locator('h1', { hasText: 'Clientes' }).waitFor(); await b(/Mercado Aurora/).click(); await p.getByText('Rua das Palmeiras, 120').waitFor(); await b('Fechar').click();
 
     // Técnico no celular.
     const cel = await nav.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, geolocation: { latitude: -21.1767, longitude: -47.8208, accuracy: 8 }, permissions: ['geolocation'], userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36', locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' }), t = await cel.newPage(); t.setDefaultTimeout(10_000); t.on('pageerror', (e) => erros.push(e.message));
