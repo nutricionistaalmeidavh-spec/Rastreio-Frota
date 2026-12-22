@@ -1,0 +1,34 @@
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { derivarSenha } from '../core/senha.ts';
+
+export const CODIGO = 'codigo-de-teste';
+export async function subir(porta: number) {
+  const pasta = mkdtempSync(join(tmpdir(), 'campo-'));
+  writeFileSync('.dev.vars', `CODIGO_PRIMEIRO_ACESSO=${CODIGO}\nSEGREDO_SENHAS=${'x'.repeat(40)}\n`);
+  const cfg = ['--config', 'wrangler.gerado.json', '--persist-to', pasta];
+  execFileSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', ...cfg], { stdio: 'pipe', env: { ...process.env, CI: '1' } });
+  const p = spawn('npx', ['wrangler', 'dev', '--port', String(porta), '--inspector-port', String(porta + 1000), ...cfg], { stdio: 'pipe', detached: true });
+  let log = ''; p.stdout.on('data', (d) => (log += d)); p.stderr.on('data', (d) => (log += d));
+  const base = `http://localhost:${porta}`;
+  for (let i = 0; ; i++) {
+    try { if ((await fetch(`${base}/api/saude`)).ok) break; } catch { /* ainda subindo */ }
+    if (i > 120) throw new Error(`Worker não subiu:\n${log}`);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return { base, log: () => log, parar: () => { try { process.kill(-p.pid!); } catch { /* já parou */ } rmSync(pasta, { recursive: true, force: true }); } };
+}
+
+export function cliente(base: string) {
+  let cookie = '';
+  const chamar = async (metodo: string, rota: string, corpo?: unknown, cab: Record<string, string> = {}) => {
+    const r = await fetch(`${base}/api${rota}`, {
+      method: metodo, headers: { origin: base, cookie, ...(corpo ? { 'content-type': 'application/json' } : {}), ...cab }, body: corpo ? JSON.stringify(corpo) : undefined,
+    });
+    const novo = r.headers.get('set-cookie'); if (novo) cookie = novo.split(';')[0]!;
+    return { status: r.status, corpo: (await r.json()) as any, cookie: novo };
+  };
+  return { chamar, entrar: async (email: string, senha: string) => chamar('POST', '/entrar', { email, senha: await derivarSenha(email, senha) }) };
+}

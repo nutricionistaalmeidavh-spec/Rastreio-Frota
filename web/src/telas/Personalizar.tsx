@@ -1,0 +1,73 @@
+import { useState } from 'react';
+import { ArrowDown, ArrowUp, Plus } from 'lucide-react';
+import { STATUS, TIPOS_CAMPO, type Campo as Def, type Config, type TipoServico } from '../../../core/config.ts';
+import { api } from '../api.ts';
+import { Alerta, aplicarCor, Botao, Campo, Dialogo, Marca, useEnvio } from '../ui.tsx';
+import type { Sessao } from './Ordens.tsx';
+
+const NOMES: Record<(typeof TIPOS_CAMPO)[number], string> = { texto: 'Texto curto', texto_longo: 'Texto longo', numero: 'Número', data: 'Data', selecao: 'Escolher uma opção', multipla: 'Escolher várias', sim_nao: 'Sim ou não' };
+const criarChave = (rotulo: string, usadas: string[]) => { const b = (rotulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[_\d]+|_+$/g, '') || 'campo').slice(0, 34); let k = b, n = 2; while (usadas.includes(k)) k = `${b}_${n++}`; return k; };
+
+async function prepararLogo(arquivo: File): Promise<string> {
+  const img = await createImageBitmap(arquivo).catch(() => { throw new Error('Não consegui abrir essa imagem. Use PNG, JPG ou WebP.'); });
+  const f = Math.min(1, 400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * f)); c.height = Math.max(1, Math.round(img.height * f)); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  for (const [t, q] of [['image/png', 1], ['image/webp', 0.85], ['image/webp', 0.6]] as const) { const u = c.toDataURL(t, q); if (u.length < 190_000) return u; }
+  throw new Error('Essa imagem ficou pesada demais. Tente uma versão mais simples.');
+}
+
+function FormCampo({ atual, config, aoFechar, salvar }: { atual?: Def; config: Config; aoFechar: () => void; salvar: (c: Def) => void }) {
+  const [f, setF] = useState<Def>(atual ?? { chave: '', rotulo: '', tipo: 'texto', grupo: 'Detalhes', opcoes: [], obrigatorio: 'nunca', tipos: [], ativo: true }), [ops, setOps] = useState((atual?.opcoes ?? []).join('\n'));
+  const lista = ['selecao', 'multipla'].includes(f.tipo);
+  const { erro, submeter } = useEnvio(async () => {
+    const opcoes = [...new Set(ops.split('\n').map((x) => x.trim()).filter(Boolean))];
+    if (!f.rotulo.trim()) throw new Error('Dê um nome ao campo.');
+    if (lista && !opcoes.length) throw new Error('Escreva pelo menos uma opção.');
+    salvar({ ...f, rotulo: f.rotulo.trim(), grupo: f.grupo.trim() || 'Detalhes', opcoes: lista ? opcoes : [], chave: f.chave || criarChave(f.rotulo, config.campos.map((c) => c.chave)) });
+  });
+  return (
+    <Dialogo titulo={atual ? 'Editar campo' : 'Criar campo'} aoFechar={aoFechar}><form className="form" onSubmit={submeter}><div className="grade">
+      <Campo rotulo="Nome do campo" inteiro>{(p) => <input {...p} maxLength={60} required value={f.rotulo} onChange={(e) => setF({ ...f, rotulo: e.target.value })} />}</Campo>
+      <Campo rotulo="Resposta" dica={atual ? 'O formato não muda depois de criado.' : undefined}>{(p) => <select {...p} disabled={!!atual} value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value as Def['tipo'] })}>{TIPOS_CAMPO.map((t) => <option key={t} value={t}>{NOMES[t]}</option>)}</select>}</Campo>
+      <Campo rotulo="Preenchimento">{(p) => <select {...p} value={f.obrigatorio} onChange={(e) => setF({ ...f, obrigatorio: e.target.value as Def['obrigatorio'] })}><option value="nunca">Opcional</option><option value="criar">Obrigatório ao criar</option><option value="concluir">Obrigatório ao concluir</option></select>}</Campo>
+      {lista && <Campo rotulo="Opções, uma por linha" inteiro>{(p) => <textarea {...p} rows={5} value={ops} onChange={(e) => setOps(e.target.value)} />}</Campo>}
+      <Campo rotulo="Grupo na tela" inteiro>{(p) => <input {...p} maxLength={40} value={f.grupo} onChange={(e) => setF({ ...f, grupo: e.target.value })} />}</Campo>
+      <div className="campo inteiro"><span className="rotulo">Aparece em</span><div className="marcas"><label><input type="checkbox" checked={!f.tipos.length} onChange={() => setF({ ...f, tipos: [] })} />Todos os serviços</label>{config.tiposServico.filter((t) => t.ativo).map((t) => <label key={t.chave}><input type="checkbox" checked={f.tipos.includes(t.chave)} onChange={(e) => setF({ ...f, tipos: e.target.checked ? [...f.tipos, t.chave] : f.tipos.filter((x) => x !== t.chave) })} />{t.rotulo}</label>)}</div></div>
+    </div>{erro && <Alerta>{erro.message}</Alerta>}<div className="acoes fixas"><Botao tipo="leve" onClick={aoFechar}>Voltar</Botao><Botao type="submit">Pronto</Botao></div></form></Dialogo>
+  );
+}
+
+export function Personalizar({ s, mudou }: { s: Sessao; mudou: (c: Config, revisao: number) => void }) {
+  const [c, setC] = useState(s.config), [campo, setCampo] = useState<Def | 'novo' | null>(null), [salvo, setSalvo] = useState(false), [erroLogo, setErroLogo] = useState('');
+  const alterado = JSON.stringify(c) !== JSON.stringify(s.config);
+  const set = (p: Partial<Config>) => { setC({ ...c, ...p }); setSalvo(false); };
+  const { ocupado, erro, submeter } = useEnvio(async () => {
+    const { nicho: _n, ...config } = c, r = await api('/config', 'PUT', { revisao: s.revisaoConfig, config });
+    mudou(r.config, r.revisaoConfig); setC(r.config); setSalvo(true);
+  });
+  const mover = (i: number, d: number) => { const l = [...c.campos]; const [x] = l.splice(i, 1); l.splice(i + d, 0, x!); set({ campos: l }); };
+  const tipo = (i: number, p: Partial<TipoServico>) => set({ tiposServico: c.tiposServico.map((t, k) => k === i ? { ...t, ...p } : t) });
+  const rot = (k: 'ordem' | 'ordens' | 'tecnico' | 'tecnicos' | 'cliente' | 'clientes', nome: string) => <Campo rotulo={nome}>{(p) => <input {...p} required maxLength={30} value={c.rotulos[k]} onChange={(e) => set({ rotulos: { ...c.rotulos, [k]: e.target.value } })} />}</Campo>;
+  return (
+    <form onSubmit={submeter} className="personalizar">
+      <header className="topo"><h1>Personalizar</h1></header>
+      <section className="cartao"><h2>Marca</h2><div className="previa"><Marca marca={c.marca} /></div><div className="grade">
+        <Campo rotulo="Nome da empresa">{(p) => <input {...p} required maxLength={60} value={c.marca.nome} onChange={(e) => set({ marca: { ...c.marca, nome: e.target.value } })} />}</Campo>
+        <Campo rotulo="Cor principal">{(p) => <input {...p} type="color" value={c.marca.cor} onChange={(e) => { aplicarCor(e.target.value); set({ marca: { ...c.marca, cor: e.target.value } }); }} />}</Campo>
+        <Campo rotulo="Logo" erro={erroLogo} dica="PNG, JPG ou WebP." inteiro>{(p) => <input {...p} type="file" accept="image/png,image/jpeg,image/webp" onChange={async (e) => { const a = e.target.files?.[0]; if (!a) return; try { const logo = await prepararLogo(a); setErroLogo(''); setC((x) => ({ ...x, marca: { ...x.marca, logo } })); setSalvo(false); } catch (x) { setErroLogo((x as Error).message); } }} />}</Campo>
+        {c.marca.logo && <Botao tipo="leve" onClick={() => set({ marca: { ...c.marca, logo: null } })}>Tirar logo</Botao>}
+      </div></section>
+      <section className="cartao"><header className="topo menor"><h2>Campos da {c.rotulos.ordem}</h2><Botao tipo="leve" onClick={() => setCampo('novo')}><Plus size={16} />Criar campo</Botao></header>
+        <ul className="editor">{c.campos.map((x, i) => <li key={x.chave} className={x.ativo ? '' : 'apagada'}><button type="button" className="quem" onClick={() => setCampo(x)}><strong>{x.rotulo}</strong><small>{NOMES[x.tipo]}, {x.tipos.length ? x.tipos.map((t) => c.tiposServico.find((y) => y.chave === t)?.rotulo).join(', ') : 'todos os serviços'}</small></button>
+          <button type="button" className="icone" aria-label={`Subir ${x.rotulo}`} disabled={!i} onClick={() => mover(i, -1)}><ArrowUp size={16} /></button><button type="button" className="icone" aria-label={`Descer ${x.rotulo}`} disabled={i === c.campos.length - 1} onClick={() => mover(i, 1)}><ArrowDown size={16} /></button>
+          <label className="chave"><input type="checkbox" checked={x.ativo} onChange={(e) => set({ campos: c.campos.map((y) => y === x ? { ...y, ativo: e.target.checked } : y) })} />Usar</label></li>)}</ul></section>
+      <section className="cartao"><header className="topo menor"><h2>Tipos de serviço</h2><Botao tipo="leve" onClick={() => set({ tiposServico: [...c.tiposServico, { chave: criarChave('servico', c.tiposServico.map((t) => t.chave)), rotulo: 'Novo serviço', duracaoMin: 60, ativo: true }] })}><Plus size={16} />Criar tipo</Botao></header>
+        <ul className="editor">{c.tiposServico.map((t, i) => <li key={t.chave} className={t.ativo ? '' : 'apagada'}><input aria-label="Nome do serviço" required maxLength={60} value={t.rotulo} onChange={(e) => tipo(i, { rotulo: e.target.value })} /><label className="minutos"><input aria-label={`Duração de ${t.rotulo} em minutos`} type="number" required min={15} max={1440} step={15} value={t.duracaoMin || ''} onChange={(e) => tipo(i, { duracaoMin: Number(e.target.value) })} />min</label><label className="chave"><input type="checkbox" checked={t.ativo} onChange={(e) => tipo(i, { ativo: e.target.checked })} />Usar</label></li>)}</ul></section>
+      <section className="cartao"><h2>Nomes usados no sistema</h2><div className="grade tres">{rot('ordem', 'Ordem (singular)')}{rot('ordens', 'Ordem (plural)')}{rot('tecnico', 'Profissional (singular)')}{rot('tecnicos', 'Profissional (plural)')}{rot('cliente', 'Cliente (singular)')}{rot('clientes', 'Cliente (plural)')}
+        {STATUS.map((k) => <Campo key={k} rotulo={`Situação: ${s.config.rotulos.status[k]}`}>{(p) => <input {...p} required maxLength={30} value={c.rotulos.status[k]} onChange={(e) => set({ rotulos: { ...c.rotulos, status: { ...c.rotulos.status, [k]: e.target.value } } })} />}</Campo>)}</div></section>
+      {erro && <Alerta>{erro.message}</Alerta>}
+      <div className="salvar"><span role="status">{salvo && !alterado ? 'Personalização salva.' : alterado ? 'Há mudanças para salvar.' : ''}</span>{alterado && <Botao tipo="leve" onClick={() => { setC(s.config); aplicarCor(s.config.marca.cor); }}>Desfazer</Botao>}<Botao type="submit" ocupado={ocupado} disabled={!alterado}>Salvar</Botao></div>
+      {campo && <FormCampo atual={campo === 'novo' ? undefined : campo} config={c} aoFechar={() => setCampo(null)} salvar={(n) => { set({ campos: campo === 'novo' ? [...c.campos, n] : c.campos.map((x) => x.chave === n.chave ? n : x) }); setCampo(null); }} />}
+    </form>
+  );
+}

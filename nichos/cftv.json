@@ -1,0 +1,27 @@
+{
+  "nicho": "cftv",
+  "marca": { "nome": "ArtiSys Campo", "cor": "#0b6cff", "logo": null },
+  "rotulos": {
+    "ordem": "OS", "ordens": "Ordens de serviço", "tecnico": "Técnico", "tecnicos": "Técnicos", "cliente": "Cliente", "clientes": "Clientes",
+    "status": { "aberta": "Aberta", "agendada": "Agendada", "em_deslocamento": "A caminho", "em_atendimento": "Em atendimento", "concluida": "Concluída", "cancelada": "Cancelada" }
+  },
+  "tiposServico": [
+    { "chave": "instalacao", "rotulo": "Instalação", "duracaoMin": 240 },
+    { "chave": "manutencao", "rotulo": "Manutenção", "duracaoMin": 90 },
+    { "chave": "troca_gravador", "rotulo": "Troca de DVR/NVR", "duracaoMin": 120 },
+    { "chave": "ponto_rede", "rotulo": "Ponto de rede", "duracaoMin": 90 },
+    { "chave": "vistoria", "rotulo": "Vistoria e orçamento", "duracaoMin": 60 }
+  ],
+  "campos": [
+    { "chave": "local_tipo", "rotulo": "Tipo de local", "tipo": "selecao", "opcoes": ["Residencial", "Comercial", "Condomínio", "Industrial"], "grupo": "Local" },
+    { "chave": "qtd_cameras", "rotulo": "Quantidade de câmeras", "tipo": "numero", "grupo": "Equipamentos", "obrigatorio": "concluir", "tipos": ["instalacao"] },
+    { "chave": "tecnologia", "rotulo": "Tecnologia", "tipo": "selecao", "opcoes": ["IP", "HDCVI", "HDTVI", "AHD", "Analógica", "Wi-Fi"], "grupo": "Equipamentos", "tipos": ["instalacao", "manutencao", "troca_gravador"] },
+    { "chave": "gravador", "rotulo": "Gravador (marca e modelo)", "tipo": "texto", "grupo": "Equipamentos", "tipos": ["instalacao", "manutencao", "troca_gravador"] },
+    { "chave": "canais", "rotulo": "Canais do gravador", "tipo": "selecao", "opcoes": ["4", "8", "16", "32", "64"], "grupo": "Equipamentos", "tipos": ["instalacao", "troca_gravador"] },
+    { "chave": "hd", "rotulo": "HD de gravação", "tipo": "selecao", "opcoes": ["Sem HD", "500 GB", "1 TB", "2 TB", "4 TB", "8 TB ou mais"], "grupo": "Equipamentos", "tipos": ["instalacao", "troca_gravador"] },
+    { "chave": "defeito", "rotulo": "Defeito relatado", "tipo": "texto_longo", "grupo": "Atendimento", "obrigatorio": "criar", "tipos": ["manutencao"] },
+    { "chave": "metros_cabo", "rotulo": "Cabo usado (metros)", "tipo": "numero", "grupo": "Atendimento", "tipos": ["instalacao", "manutencao", "ponto_rede"] },
+    { "chave": "acesso_remoto", "rotulo": "Acesso pelo celular configurado", "tipo": "sim_nao", "grupo": "Atendimento", "tipos": ["instalacao", "troca_gravador"] },
+    { "chave": "servico_feito", "rotulo": "Serviço realizado", "tipo": "texto_longo", "grupo": "Atendimento", "obrigatorio": "concluir" }
+  ]
+}

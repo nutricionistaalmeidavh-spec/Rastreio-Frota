@@ -1,0 +1,7 @@
+node_modules/
+dist/
+gerado/
+wrangler.gerado.json
+.wrangler/
+.dev.vars
+test-results/
