@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pencil, Plus, Search } from 'lucide-react';
 import { api, useAtraso, useDados, useGuardado } from '../api.ts';
-import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, feito, Paginas, useEnvio, Vazio } from '../ui.tsx';
+import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, feito, Paginas, useEnvio, Vazio, Seta } from '../ui.tsx';
 import type { Sessao } from './Ordens.tsx';
 
 const vazioLocal = { apelido: 'Principal', endereco: '', cidade: '', referencia: '' };
@@ -75,7 +75,7 @@ export function Clientes({ s }: { s: Sessao }) {
       <div className="filtros"><label className="busca"><Search size={18} aria-hidden /><input type="search" aria-label="Buscar" placeholder="Nome, telefone ou documento" value={busca} onChange={(e) => { setBusca(e.target.value); setTrilha([]); }} /></label>
         <select aria-label="Situação" value={arq} onChange={(e) => { setArq(e.target.value); setTrilha([]); }}><option value="">Ativos</option><option value="1">Arquivados</option></select></div>
       {erro ? <Falhou erro={erro} tentar={recarregar} /> : !dados ? <Carregando /> : dados.itens.length === 0 ? <Vazio titulo={q || arq ? 'Nada encontrado' : 'Nenhum cadastro ainda'} />
-        : <div className={`lista${carregando ? ' velha' : ''}`}>{dados.itens.map((c: any) => <button key={c.id} className="linha simples" onClick={() => setVer(c.id)}><span className="quem"><strong>{c.nome}</strong><small>{[c.telefone, c.email].filter(Boolean).join(', ') || 'Sem contato'}</small></span></button>)}</div>}
+        : <div className={`lista${carregando ? ' velha' : ''}`}>{dados.itens.map((c: any) => <button key={c.id} className="linha simples" onClick={() => setVer(c.id)}><span className="quem"><strong>{c.nome}</strong><small>{[c.telefone, c.email].filter(Boolean).join(', ') || 'Sem contato'}</small></span><Seta /></button>)}</div>}
       {dados && <Paginas trilha={trilha} proximo={dados.proximo} ir={setTrilha} />}
       {novo && <FormCliente rotulo={r.cliente} aoFechar={() => setNovo(false)} pronto={(id) => { setNovo(false); void recarregar(); setVer(id); feito('Cadastro salvo'); }} />}
       {ver && <Ficha id={ver} s={s} aoFechar={() => setVer(null)} mudou={recarregar} />}

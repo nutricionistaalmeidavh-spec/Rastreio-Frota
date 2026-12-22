@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { ArrowLeft, Ban, Ellipsis, FileText, MapPin, Pencil, Phone, Plus, RotateCcw, Search, Tag } from 'lucide-react';
 import type { Config, Status } from '../../../core/config.ts';
 import { encerrada, type Dados } from '../../../core/ordens.ts';
-import { api, dataHora, ErroApi, navegar, paraCampo, useAtraso, useDados, useGuardado, voltarPara } from '../api.ts';
-import { Alerta, Botao, Campo, Carregando, Dialogo, Etiqueta, Falhou, feito, Paginas, Prioridade, useEnvio, Vazio } from '../ui.tsx';
+import { api, dataFalada, hora, intervalo, quandoFoi, ErroApi, navegar, paraCampo, useAtraso, useDados, useGuardado, voltarPara } from '../api.ts';
+import { Alerta, Botao, Campo, Carregando, Dialogo, Etiqueta, Falhou, feito, Paginas, Percurso, Prioridade, useEnvio, Vazio } from '../ui.tsx';
 import { CamposOS, mostrarValor } from './CamposOS.tsx';
 import { FormCliente } from './Clientes.tsx';
 import { Miniatura } from '../campo/Campo.tsx';
@@ -11,18 +11,21 @@ import { Miniatura } from '../campo/Campo.tsx';
 export type Sessao = { usuario: { id: string; nome: string; email: string; perfil: 'admin' | 'tecnico' }; config: Config; revisaoConfig: number };
 export const tipoDe = (c: Config, chave: string) => c.tiposServico.find((t) => t.chave === chave)?.rotulo ?? chave;
 export const responsavel = (o: any) => o.tecnico ?? o.equipe ?? 'Sem responsável';
-export const quando = (o: any) => o.inicio_previsto ? dataHora(o.inicio_previsto) : 'Sem data';
-export const atrasada = (o: any) => !encerrada(o.status) && o.fim_previsto && o.fim_previsto < new Date().toISOString();
+/** Quem já está atendendo não está mais atrasado. */
+export const atrasada = (o: any) => ['aberta', 'agendada', 'em_deslocamento'].includes(o.status) && o.fim_previsto && o.fim_previsto < new Date().toISOString();
 
-/** Só o que foge do normal: "agendada" e "aberta" já se leem pela data. */
-export const Sinais = ({ o, config, children }: { o: any; config: Config; children?: React.ReactNode }) => <span className="sinais"><Prioridade p={o.prioridade} />{atrasada(o) && <span className="prio urgente">Atrasada</span>}{!['aberta', 'agendada'].includes(o.status) && <Etiqueta status={o.status} config={config} />}{children}</span>;
+export const quando = (o: any) => !o.inicio_previsto ? 'Sem data' : atrasada(o) ? `Atrasada, ${quandoFoi(o.inicio_previsto)}` : dataFalada(o.inicio_previsto);
 
-export function Linha({ o, config }: { o: any; config: Config }) {
+/** Só o que foge do normal: "agendada" e "aberta" já se leem pela data, e o atraso vai escrito junto da hora. */
+export const Sinais = ({ o, config, children }: { o: any; config: Config; children?: React.ReactNode }) => <span className="sinais"><Prioridade p={o.prioridade} />{!['aberta', 'agendada'].includes(o.status) && <Etiqueta status={o.status} config={config} />}{children}</span>;
+
+/** `porHora`: na lista do dia, a hora toma o lugar do número. */
+export function Linha({ o, config, porHora }: { o: any; config: Config; porHora?: boolean }) {
   return (
-    <a className="linha" href={`/ordens/${o.id}`} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); navegar(`/ordens/${o.id}`); }}>
-      <span className="num">#{o.numero}</span>
+    <a className={`linha${porHora ? ' por-hora' : ''}`} href={`/ordens/${o.id}`} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); navegar(`/ordens/${o.id}`); }}>
+      {porHora ? <span className={`hora${atrasada(o) ? ' erro' : ''}`}>{hora(o.inicio_previsto)}{atrasada(o) && <small className="erro">Atrasada</small>}</span> : <span className="num">#{o.numero}</span>}
       <span className="quem"><strong>{o.cliente}</strong><small>{tipoDe(config, o.tipo)}{o.endereco ? `, ${o.endereco}` : ''}</small></span>
-      <span className="resp"><span>{responsavel(o)}</span><small className={atrasada(o) ? 'erro' : ''}>{quando(o)}</small></span>
+      <span className="resp"><span>{responsavel(o)}</span>{!porHora && <small className={atrasada(o) ? 'erro' : ''}>{quando(o)}</small>}</span>
       <Sinais o={o} config={config} />
     </a>
   );
@@ -109,7 +112,7 @@ export function FormOrdem({ s, ordem: o, aoFechar, pronto }: { s: Sessao; ordem?
           <Campo rotulo="Duração prevista (minutos)" erro={e?.campos.fim_previsto}>{(p) => <input {...p} type="number" min={15} step={15} value={f.duracao || ''} onChange={(x) => setF({ ...f, duracao: Number(x.target.value) })} />}</Campo>
         </div></fieldset>
         <CamposOS config={config} tipo={f.tipo} dados={dados} mudar={setDados} erros={e?.campos ?? {}} momento="criar" />
-        {e?.codigo === 'CONFLITO' ? <Alerta><strong>{e.message}</strong><ul>{e.conflitos?.map((x) => <li key={x.id}>#{x.numero} {x.cliente}, {dataHora(x.inicio_previsto)} ({responsavel(x)})</li>)}</ul><Botao tipo="leve" ocupado={forcar.ocupado} onClick={() => forcar.submeter()}>Salvar mesmo assim</Botao></Alerta> : e && <Alerta>{e.message}</Alerta>}
+        {e?.codigo === 'CONFLITO' ? <Alerta><strong>{e.message}</strong><ul>{e.conflitos?.map((x) => <li key={x.id}>#{x.numero} {x.cliente}, {quandoFoi(x.inicio_previsto)} ({responsavel(x)})</li>)}</ul><Botao tipo="leve" ocupado={forcar.ocupado} onClick={() => forcar.submeter()}>Salvar mesmo assim</Botao></Alerta> : e && <Alerta>{e.message}</Alerta>}
         <div className="acoes fixas"><Botao tipo="leve" onClick={aoFechar}>Cancelar</Botao><Botao type="submit" ocupado={ocupado}>{o ? 'Salvar alterações' : `Criar ${r.ordem}`}</Botao></div>
       </form>
     </Dialogo>
@@ -149,7 +152,7 @@ export function DetalheOrdem({ s, id }: { s: Sessao; id: string }) {
   const respostas = s.config.campos.filter((c) => o.dados[c.chave] !== undefined);
   const mapa = o.endereco && `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([o.endereco, o.cidade].filter(Boolean).join(', '))}`;
   const itens = s.config.checklist.filter((c) => o.checklist[c.chave] !== undefined || (c.ativo && o.check_in_em && (!c.tipos.length || c.tipos.includes(o.tipo))));
-  const ponto = (em: string, k: 'check_in' | 'check_out') => em && <>{dataHora(em)}<br />{o[`${k}_lat`] != null ? <a className="link" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${o[`${k}_lat`]},${o[`${k}_lng`]}`}>Ver no mapa{o[`${k}_precisao`] ? ` (precisão de ${o[`${k}_precisao`]} m)` : ''}</a> : <small>Sem localização</small>}</>;
+  const ponto = (em: string, k: 'check_in' | 'check_out') => em && <>{dataFalada(em)}<br />{o[`${k}_lat`] != null ? <a className="link" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${o[`${k}_lat`]},${o[`${k}_lng`]}`}>Ver no mapa{o[`${k}_precisao`] ? ` (precisão de ${o[`${k}_precisao`]} m)` : ''}</a> : <small>Sem localização</small>}</>;
   const adm = s.usuario.perfil === 'admin', passos: Status[] = o.proximos.filter((p: Status) => p !== 'cancelada');
   const nomeAcao = (p: Status) => encerrada(o.status) ? 'Reabrir' : ACAO[p] ?? `Marcar como ${r.status[p].toLowerCase()}`;
   const botaoPdf = <Botao ocupado={pdf.ocupado} onClick={() => pdf.submeter()}><FileText size={16} />Gerar PDF</Botao>;
@@ -157,29 +160,30 @@ export function DetalheOrdem({ s, id }: { s: Sessao; id: string }) {
   return (
     <>
       <button className="link voltar" onClick={() => voltarPara('/ordens')}><ArrowLeft size={17} />{r.ordens}</button>
-      <header className="topo"><div><h1>{o.cliente}</h1><p className="sub">{r.ordem} #{o.numero}, {tipoDe(s.config, o.tipo)}</p></div><span className="sinais"><Prioridade p={o.prioridade} /><Etiqueta status={o.status} config={s.config} /></span></header>
+      <header className="topo"><div><h1>{o.cliente}</h1><p className="sub">{r.ordem} #{o.numero}, {tipoDe(s.config, o.tipo)}</p></div><span className="sinais"><Prioridade p={o.prioridade} />{o.status === 'cancelada' && <Etiqueta status="cancelada" config={s.config} />}</span></header>
+      <Percurso o={o} config={s.config} />
       {erro && <Alerta>{erro}</Alerta>}{pdf.erro && <Alerta>{pdf.erro.message}</Alerta>}{rapido.erro && <Alerta>{rapido.erro.message}</Alerta>}
       <div className="barra acoes-os">
         {encerrada(o.status) ? botaoPdf : passos.at(-1) && <Botao ocupado={indo === passos.at(-1)} onClick={() => ir(passos.at(-1)!)}>{nomeAcao(passos.at(-1)!)}</Botao>}
         {adm && !encerrada(o.status) && <Botao tipo="leve" onClick={() => setEditar(true)}><Pencil size={16} />Editar</Botao>}
-        <Botao tipo="leve" onClick={() => setMais(true)}><Ellipsis size={18} />Mais ações</Botao>
+        <Botao tipo="leve" className="so-icone" aria-label="Mais ações" onClick={() => setMais(true)}><Ellipsis size={20} aria-hidden /></Botao>
       </div>
       {mais && <Dialogo titulo={`${r.ordem} #${o.numero}`} aoFechar={() => setMais(false)}><div className="form"><div className="mais-lista">
         {(encerrada(o.status) ? passos : passos.slice(0, -1)).map((p) => <button key={p} onClick={() => { setMais(false); void ir(p); }}>{p === 'aberta' || encerrada(o.status) ? <RotateCcw size={20} aria-hidden /> : <Tag size={20} aria-hidden />}{nomeAcao(p)}</button>)}
         {!encerrada(o.status) && <button onClick={() => { setMais(false); void pdf.submeter(); }}><FileText size={20} aria-hidden />Gerar PDF</button>}
         {o.proximos.includes('cancelada') && <button className="perigosa" onClick={() => { setMais(false); void ir('cancelada'); }}><Ban size={20} aria-hidden />Cancelar {r.ordem}</button>}
       </div></div></Dialogo>}
-      <div className="colunas">
+      <div className="colunas fluxo">
         <section className="cartao"><h2>Atendimento</h2><dl>
-          {dado('Responsável', responsavel(o))}{dado('Previsto', o.inicio_previsto ? `${dataHora(o.inicio_previsto)} até ${dataHora(o.fim_previsto)}` : 'Sem data')}
-          {o.check_in_em ? dado('Check-in', ponto(o.check_in_em, 'check_in')) : dado('Iniciado', dataHora(o.iniciada_em))}{o.check_out_em ? dado('Check-out', ponto(o.check_out_em, 'check_out')) : dado('Concluído', dataHora(o.concluida_em))}{dado('Observações', o.descricao)}
+          {dado('Responsável', responsavel(o))}{dado('Previsto', o.inicio_previsto ? intervalo(o.inicio_previsto, o.fim_previsto) : 'Sem data')}
+          {o.check_in_em ? dado('Check-in', ponto(o.check_in_em, 'check_in')) : dado('Iniciado', dataFalada(o.iniciada_em))}{o.check_out_em ? dado('Check-out', ponto(o.check_out_em, 'check_out')) : dado('Concluído', dataFalada(o.concluida_em))}{dado('Observações', o.descricao)}
         </dl>
           {(mapa || o.cliente_telefone) && <div className="contatos">{mapa && <a href={mapa} target="_blank" rel="noreferrer"><MapPin size={18} /><span>{o.endereco}{o.cidade ? `, ${o.cidade}` : ''}{o.referencia && <small>{o.referencia}</small>}</span></a>}{o.cliente_telefone && <a href={`tel:${o.cliente_telefone.replace(/[^\d+]/g, '')}`}><Phone size={18} />{o.cliente_telefone}</a>}</div>}
         </section>
         <section className="cartao"><h2>Detalhes do serviço</h2>{respostas.length ? <dl>{respostas.map((c) => <div key={c.chave}><dt>{c.rotulo}</dt><dd>{mostrarValor(o.dados[c.chave])}</dd></div>)}</dl> : <p className="sub">Nada preenchido ainda.</p>}</section>
         {itens.length > 0 && <section className="cartao"><h2>Checklist</h2><ul className="feitos">{itens.map((c) => <li key={c.chave} className={o.checklist[c.chave] ? 'sim' : ''}><span aria-hidden>{o.checklist[c.chave] ? '✓' : '–'}</span>{c.rotulo}<span className="so-leitor">{o.checklist[c.chave] ? ': feito' : ': não marcado'}</span></li>)}</ul></section>}
         {o.anexos.length > 0 && <section className="cartao"><h2>Fotos e assinatura</h2><div className="galeria">{o.anexos.map((a: any) => <Miniatura key={a.id} ordem={o.id} a={a} />)}</div></section>}
-        <section className="cartao"><h2>Histórico</h2><ol className="historico">{o.historico.map((h: any, i: number) => <li key={i}><strong>{h.tipo === 'status' ? r.status[h.para as Status] : FEITO[h.tipo]}</strong><small>{h.quem}, {dataHora(h.em)}{h.recebido_em && Date.parse(h.recebido_em) - Date.parse(h.em) > 300_000 ? ` (chegou ${dataHora(h.recebido_em)})` : ''}</small>{h.observacao && <p>{h.observacao}</p>}</li>)}</ol></section>
+        <section className="cartao"><h2>Histórico</h2><ol className="historico">{o.historico.map((h: any, i: number) => <li key={i}><strong>{h.tipo === 'status' ? r.status[h.para as Status] : FEITO[h.tipo]}</strong><small>{h.quem}, {quandoFoi(h.em)}{h.recebido_em && Date.parse(h.recebido_em) - Date.parse(h.em) > 300_000 ? ` (chegou ${quandoFoi(h.recebido_em)})` : ''}</small>{h.observacao && <p>{h.observacao}</p>}</li>)}</ol></section>
       </div>
       {editar && <FormOrdem s={s} ordem={o} aoFechar={() => setEditar(false)} pronto={() => { setEditar(false); void recarregar(); feito('Alterações salvas'); }} />}
       {mudar && <MudarStatus s={s} o={o} para={mudar} aoFechar={() => setMudar(null)} pronto={() => { setMudar(null); void recarregar(); feito(mudar === 'concluida' ? r.status.concluida : mudar === 'cancelada' ? r.status.cancelada : 'Reaberta'); }} />}

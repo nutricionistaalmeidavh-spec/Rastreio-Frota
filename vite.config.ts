@@ -8,7 +8,7 @@ const offline = (): Plugin => ({
   name: 'offline', apply: 'build',
   closeBundle() {
     const html = readFileSync('dist/index.html', 'utf8');
-    const lista = ['/', '/icone.png', ...readdirSync('dist/assets').filter((f) => html.includes(f) || /inter-latin(-ext)?-wght/.test(f)).map((f) => `/assets/${f}`)];
+    const lista = ['/', '/icone.png', ...readdirSync('dist/assets').filter((f) => html.includes(f) || /inter-latin(-ext)?-wght|overpass-latin-wght/.test(f)).map((f) => `/assets/${f}`)];
     const versao = createHash('sha256').update(html + lista.join() + readFileSync('web/sw.modelo.js')).digest('hex').slice(0, 12);
     writeFileSync('dist/sw.js', readFileSync('web/sw.modelo.js', 'utf8').replace('__VERSAO__', versao).replace('__ARQUIVOS__', JSON.stringify(lista)));
   },

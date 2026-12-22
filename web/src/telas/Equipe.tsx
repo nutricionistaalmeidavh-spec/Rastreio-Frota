@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Copy, FileText, Plus } from 'lucide-react';
 import { derivarSenha } from '../../../core/senha.ts';
 import { api, useDados } from '../api.ts';
-import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, feito, useEnvio } from '../ui.tsx';
+import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, feito, Pessoa, Seta, useEnvio } from '../ui.tsx';
 import type { Sessao } from './Ordens.tsx';
 
 const provisoria = () => { const a = 'abcdefghjkmnpqrstuvwxyz23456789', l: string[] = []; while (l.length < 12) { const [n] = crypto.getRandomValues(new Uint8Array(1)); if (n! < 248) l.push(a[n! % 31]!); } return l.join('').replace(/(.{4})(?=.)/g, '$1-'); };
@@ -52,9 +52,9 @@ export function Equipe({ s }: { s: Sessao }) {
   return (
     <>
       <header className="topo"><h1>Equipe</h1><Botao onClick={() => setPessoa({})}><Plus size={18} />Adicionar pessoa</Botao></header>
-      <div className="lista">{p.dados.map((u) => <button key={u.id} className={`linha simples${u.ativo ? '' : ' apagada'}`} onClick={() => setPessoa(u)}><span className="quem"><strong>{u.nome}</strong><small>{u.email}</small></span><span className="resp"><span>{u.perfil === 'admin' ? 'Administrador' : s.config.rotulos.tecnico}</span><small>{u.ativo ? u.equipe ?? 'Sem equipe' : 'Sem acesso'}</small></span></button>)}</div>
+      <div className="lista">{p.dados.map((u) => <button key={u.id} className={`linha simples gente${u.ativo ? '' : ' apagada'}`} onClick={() => setPessoa(u)}><Pessoa nome={u.nome} /><span className="quem"><strong>{u.nome}</strong><small>{u.email}</small></span><span className="resp"><span>{u.perfil === 'admin' ? 'Administrador' : s.config.rotulos.tecnico}</span><small>{u.ativo ? u.equipe ?? 'Sem equipe' : 'Sem acesso'}</small></span></button>)}</div>
       <header className="topo menor"><h2>Equipes</h2><Botao tipo="leve" onClick={() => setEq({})}><Plus size={16} />Criar equipe</Botao></header>
-      {e.dados.length ? <div className="lista">{e.dados.map((x) => <button key={x.id} className={`linha simples${x.ativo ? '' : ' apagada'}`} onClick={() => setEq(x)}><span className="quem"><strong>{x.nome}</strong><small>{p.dados!.filter((u) => u.equipe_id === x.id && u.ativo).map((u) => u.nome).join(', ') || 'Ninguém ainda'}{x.ativo ? '' : ' (desativada)'}</small></span></button>)}</div> : <p className="sub">Use equipes quando duas ou mais pessoas atendem juntas.</p>}
+      {e.dados.length ? <div className="lista">{e.dados.map((x) => <button key={x.id} className={`linha simples${x.ativo ? '' : ' apagada'}`} onClick={() => setEq(x)}><span className="quem"><strong>{x.nome}</strong><small>{p.dados!.filter((u) => u.equipe_id === x.id && u.ativo).map((u) => u.nome).join(', ') || 'Ninguém ainda'}{x.ativo ? '' : ' (desativada)'}</small></span><Seta /></button>)}</div> : <p className="sub">Use equipes quando duas ou mais pessoas atendem juntas.</p>}
       {pessoa && <FormPessoa s={s} atual={pessoa.id ? pessoa : undefined} equipes={e.dados} aoFechar={() => setPessoa(null)} mudou={p.recarregar} />}
       {eq && <FormEquipe atual={eq.id ? eq : undefined} aoFechar={() => setEq(null)} mudou={() => { void e.recarregar(); void p.recarregar(); }} />}
     </>

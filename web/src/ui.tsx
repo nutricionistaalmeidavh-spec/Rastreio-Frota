@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ImagePlus, Info as IconeInfo, LoaderCircle, X } from 'lucide-react';
+import { ChevronRight, ImagePlus, Info as IconeInfo, LoaderCircle, X } from 'lucide-react';
 import type { Config, Status } from '../../core/config.ts';
-import { ErroApi } from './api.ts';
+import { ErroApi, hora } from './api.ts';
 import { abrirJanela } from './rota.ts';
 
 export function Dialogo({ titulo, aoFechar, children, largo }: { titulo: string; aoFechar: () => void; children: ReactNode; largo?: boolean }) {
@@ -90,9 +90,22 @@ export const Botao = ({ ocupado, children, tipo = 'principal', ...p }: { ocupado
 const mostrar = (e: HTMLElement | null) => e?.scrollIntoView({ block: 'center' });
 export const Alerta = ({ children }: { children: ReactNode }) => <div className="alerta" role="alert" ref={mostrar}>{children}</div>;
 export const Carregando = () => <div className="carregando" role="status"><span className="so-leitor">Carregando</span><i /><i /><i /></div>;
-export const Vazio = ({ titulo, texto, children }: { titulo: string; texto?: string; children?: ReactNode }) => <div className="vazio"><strong>{titulo}</strong>{texto && <p>{texto}</p>}{children}</div>;
+export const Vazio = ({ titulo, texto, children }: { titulo: string; texto?: string; children?: ReactNode }) => <div className="vazio"><svg viewBox="0 0 96 28" width="96" height="28" aria-hidden><path d="M8 20h24c8 0 8-12 16-12h32" /><circle cx="8" cy="20" r="4" /><circle cx="86" cy="8" r="5" /></svg><strong>{titulo}</strong>{texto && <p>{texto}</p>}{children}</div>;
 export const Falhou = ({ erro, tentar }: { erro: string; tentar: () => void }) => <div className="vazio" role="alert"><strong>Não foi possível carregar</strong><p>{erro}</p><Botao tipo="leve" onClick={tentar}>Tentar de novo</Botao></div>;
 export const Etiqueta = ({ status, config }: { status: Status; config: Config }) => <span className={`etiqueta s-${status}`}>{config.rotulos.status[status]}</span>;
+/** Iniciais de quem é da equipe; `ponto` mostra a situação do rastreio. */
+export const Pessoa = ({ nome, ponto }: { nome: string; ponto?: string }) => { const p = nome.trim().split(/\s+/); return <span className={`pessoa-ini${ponto ? ` e-${ponto}` : ''}`} aria-hidden>{(p[0]?.[0] ?? '') + (p.length > 1 ? p.at(-1)![0] : '')}</span>; };
+export const Seta = () => <ChevronRight size={18} className="seta" aria-hidden />;
+
+/** O andamento como um percurso: a linha anda até a parada em que o atendimento está. */
+export function Percurso({ o, config }: { o: any; config: Config }) {
+  if (o.status === 'cancelada') return null;
+  const paradas: Status[] = [o.status === 'aberta' ? 'aberta' : 'agendada', 'em_deslocamento', 'em_atendimento', 'concluida'], aqui = paradas.indexOf(o.status);
+  const h: Partial<Record<Status, string>> = { em_atendimento: o.check_in_em ?? o.iniciada_em, concluida: o.check_out_em ?? o.concluida_em };
+  return <ol className={`percurso s-${o.status}`} aria-label="Andamento" style={{ '--feito': aqui / 3 } as React.CSSProperties}>
+    {paradas.map((p, i) => <li key={i} className={i < aqui || o.status === 'concluida' ? 'passou' : ''} aria-current={i === aqui ? 'step' : undefined}><i aria-hidden><svg viewBox="0 0 24 24"><path d="m7 12.5 3.5 3.5L17 9" /></svg></i><span>{config.rotulos.status[p]}</span>{h[p] && i <= aqui && <small>{hora(h[p]!)}</small>}</li>)}</ol>;
+}
+
 export const Prioridade = ({ p }: { p: string }) => p === 'normal' ? null : <span className={`prio ${p}`}>{p === 'alta' ? 'Alta' : 'Urgente'}</span>;
 
 /** Páginas por continuação: `trilha` guarda por onde passou, para poder voltar. */

@@ -91,6 +91,17 @@ test('OS: valida, numera, não duplica e vai da criação à conclusão', async 
   assert.equal((await adm.chamar('PUT', `/ordens/${ids.os}`, { ...nova, revisao: o.revisao })).status, 409, 'encerrada não edita');
 });
 
+test('atrasada é a que passou do horário e ninguém começou', async () => {
+  const id = u(), h = (n: number) => new Date(Date.now() - n * 3600e3).toISOString(), lista = async () => (await adm.chamar('GET', '/ordens?status=atrasadas')).corpo.itens.some((o: any) => o.id === id), total = async () => (await adm.chamar('GET', '/resumo')).corpo.atrasadas;
+  const antes = await total();
+  assert.ok((await adm.chamar('POST', '/ordens', os({ id, tecnico_id: null, inicio_previsto: h(3), fim_previsto: h(2) }))).status < 300);
+  assert.equal(await lista(), true); assert.equal(await total(), antes + 1);
+  const o = (await adm.chamar('GET', `/ordens/${id}`)).corpo;
+  assert.equal((await adm.chamar('POST', `/ordens/${id}/status`, { para: 'em_atendimento', revisao: o.revisao })).status, 200);
+  assert.equal(await lista(), false, 'quem já está atendendo sai da lista'); assert.equal(await total(), antes);
+  const p = (await adm.chamar('GET', `/ordens/${id}`)).corpo; await adm.chamar('POST', `/ordens/${id}/status`, { para: 'cancelada', revisao: p.revisao });
+});
+
 test('agenda avisa conflito de pessoa e de equipe, e deixa confirmar', async () => {
   const h = { inicio_previsto: '2027-02-01T12:00:00Z', fim_previsto: '2027-02-01T14:00:00Z' };
   assert.equal((await adm.chamar('POST', '/ordens', os({ ...h, tecnico_id: ids.tec }))).status, 201);

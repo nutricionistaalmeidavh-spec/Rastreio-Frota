@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { derivarSenha, SENHA_MINIMA } from '../../../core/senha.ts';
 import type { Config } from '../../../core/config.ts';
 import { api } from '../api.ts';
@@ -8,6 +8,15 @@ export const conferirSenha = (s: string, repetir?: string) => {
   if (s.length < SENHA_MINIMA) throw new Error(`Use uma senha com pelo menos ${SENHA_MINIMA} caracteres.`);
   if (repetir !== undefined && s !== repetir) throw new Error('As duas senhas estão diferentes.');
 };
+
+const RUAS = Array.from({ length: 17 }, (_, i) => i * 90 - 360);
+/** Entrada do sistema: um trajeto pela cidade, na cor da empresa, ao lado do formulário. */
+export const Moldura = ({ children }: { children: ReactNode }) => <main className="entrada">
+  <svg className="cidade" viewBox="0 0 800 1000" preserveAspectRatio="xMidYMid slice" aria-hidden><g transform="rotate(-17 400 500)">
+    <path className="rua" d={RUAS.map((x) => `M${x} -400V1500M-400 ${x}H1300`).join('')} /><path className="avenida" d="M-400 720H1300M450 -400V1500" /><path className="praca" d="M463 373h74v74h-74zM103 193h164v74H103z" />
+    <path className="trajeto" pathLength={1} d="M180 810V630H360V450H540V270H630" />
+    {[[180, 810], [360, 630], [540, 450], [630, 270]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r={i === 3 ? 19 : 12} className={i === 3 ? 'chegada' : ''} style={{ animationDelay: `${0.15 + i * 0.3}s` }} />)}</g></svg>
+  <div className="acesso">{children}</div></main>;
 
 export function Entrar({ marca, primeiro, pronto }: { marca: Config['marca']; primeiro: boolean; pronto: () => void }) {
   const [f, setF] = useState({ codigo: '', nome: '', email: '', senha: '', repetir: '' });
@@ -19,7 +28,7 @@ export function Entrar({ marca, primeiro, pronto }: { marca: Config['marca']; pr
     pronto();
   });
   return (
-    <main className="entrada"><form className="cartao vidro" onSubmit={submeter}>
+    <Moldura><form className="form" onSubmit={submeter}>
       <Marca marca={marca} />
       <h1>{primeiro ? 'Primeiro acesso' : 'Entrar'}</h1>
       {primeiro && <p>Crie a conta do administrador. O código veio junto com a entrega do sistema.</p>}
@@ -32,7 +41,7 @@ export function Entrar({ marca, primeiro, pronto }: { marca: Config['marca']; pr
       <Campo rotulo="Senha" dica={primeiro ? `Pelo menos ${SENHA_MINIMA} caracteres.` : undefined}>{(p) => <input {...p} required type="password" autoComplete={primeiro ? 'new-password' : 'current-password'} value={f.senha} onChange={m('senha')} />}</Campo>
       {primeiro && <Campo rotulo="Repita a senha">{(p) => <input {...p} required type="password" autoComplete="new-password" value={f.repetir} onChange={m('repetir')} />}</Campo>}
       <Botao type="submit" ocupado={ocupado}>{primeiro ? 'Criar conta e entrar' : 'Entrar'}</Botao>
-    </form></main>
+    </form></Moldura>
   );
 }
 

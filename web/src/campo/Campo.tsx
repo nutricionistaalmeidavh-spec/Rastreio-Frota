@@ -3,10 +3,10 @@ import { ArrowLeft, Camera, FileText, Check, CloudOff, CloudUpload, Image, MapPi
 import { checklistDoTipo, type Config, type Status } from '../../../core/config.ts';
 import { faltaParaConcluir } from '../../../core/campo.ts';
 import { encerrada, validarDados, type Dados } from '../../../core/ordens.ts';
-import { api, dataHora, hora, navegar, voltarPara } from '../api.ts';
+import { api, dataFalada, intervalo, quandoFoi, hora, navegar, voltarPara } from '../api.ts';
 import { CamposOS } from '../telas/CamposOS.tsx';
-import { Sinais, tipoDe } from '../telas/Ordens.tsx';
-import { Alerta, Botao, Campo, Carregando, Dialogo, Etiqueta, feito, Info, Prioridade, useEnvio, Vazio } from '../ui.tsx';
+import { atrasada, Sinais, tipoDe } from '../telas/Ordens.tsx';
+import { Alerta, Botao, Campo, Carregando, Dialogo, Etiqueta, feito, Info, Percurso, Prioridade, useEnvio, Vazio } from '../ui.tsx';
 import type { ItemFila } from './banco.ts';
 import { anexar, comandar, descartar, localizar, reduzirFoto, sincronizar, tentarDeNovo, useCampo, verOrdem } from './fila.ts';
 
@@ -21,8 +21,8 @@ export function Envios() {
   return <>
     <button className={`envios ${classe}`} onClick={() => setVer(true)}>{icone}<span role="status">{texto}</span></button>
     {ver && <Dialogo titulo="Envios" aoFechar={() => setVer(false)}><div className="form">
-      <p className="sub com-info">{e.pacote ? `Atualizado ${dataHora(e.pacote.em)}` : 'Ainda não atualizado'}<Info sobre="envios sem internet">O que você faz sem internet fica guardado neste celular e segue sozinho quando a conexão volta, com o app aberto.</Info></p>
-      {e.fila.length === 0 ? <Vazio titulo="Nada esperando envio" /> : <ul className="editor">{e.fila.map((i) => <li key={i.seq}><span className="quem"><strong>#{i.numero}: {nomeItem(i)}</strong><small className={i.erro ? 'erro' : ''}>{i.erro ?? dataHora(i.tipo === 'comando' ? i.comando.em : i.anexo.criado_em)}</small></span>
+      <p className="sub com-info">{e.pacote ? `Atualizado ${quandoFoi(e.pacote.em)}` : 'Ainda não atualizado'}<Info sobre="envios sem internet">O que você faz sem internet fica guardado neste celular e segue sozinho quando a conexão volta, com o app aberto.</Info></p>
+      {e.fila.length === 0 ? <Vazio titulo="Nada esperando envio" /> : <ul className="editor">{e.fila.map((i) => <li key={i.seq}><span className="quem"><strong>#{i.numero}: {nomeItem(i)}</strong><small className={i.erro ? 'erro' : ''}>{i.erro ?? quandoFoi(i.tipo === 'comando' ? i.comando.em : i.anexo.criado_em)}</small></span>
         {i.estado === 'recusado' && <><Botao tipo="leve" onClick={() => tentarDeNovo(i.seq!)}>Tentar de novo</Botao><Botao tipo="leve" onClick={() => { if (window.confirm('Descartar este envio? Ele não será mais enviado.')) void descartar(i.seq!); }}>Descartar</Botao></>}</li>)}</ul>}
       <div className="acoes"><Botao onClick={() => sincronizar()} ocupado={e.situacao === 'enviando'}><RefreshCw size={16} />Atualizar agora</Botao></div>
     </div></Dialogo>}
@@ -45,8 +45,8 @@ export function MeuDia({ config }: { config: Config }) {
     <header className="topo"><div><h1>Meu dia</h1><p className="sub">{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div><Envios /></header>
     {e.erro && <Alerta>{e.erro}</Alerta>}{e.pacote.cortado && <Alerta>Você tem mais de {e.pacote.ordens.length} atendimentos. Aqui aparecem os primeiros; fale com o escritório.</Alerta>}
     {grupos.length === 0 && <Vazio titulo="Nenhum atendimento para você" texto="Quando o escritório marcar algo, aparece aqui." />}
-    {grupos.map(([t, l]) => <section key={t}><h2>{t}</h2><div className="pilha">{l.map((o) => <button key={o.id} className="visita" onClick={() => navegar(`/campo/${o.id}`)}>
-      <span className="quando">{o.inicio_previsto ? hora(o.inicio_previsto) : 'Livre'}</span><span className="quem"><strong>{o.cliente}</strong><small>{tipoDe(config, o.tipo)}</small>{o.endereco && <small>{o.endereco}{o.cidade ? `, ${o.cidade}` : ''}</small>}</span>
+    {grupos.map(([t, l]) => <section key={t}><h2>{t}</h2><div className="pilha">{l.map((o) => <button key={o.id} className={`visita${emCurso(o) ? ` corrente s-${o.status}` : ''}`} onClick={() => navegar(`/campo/${o.id}`)}>
+      <span className={`quando${atrasada(o) ? ' erro' : ''}`}>{o.inicio_previsto ? hora(o.inicio_previsto) : 'Livre'}</span><span className="quem"><strong>{o.cliente}</strong><small>{tipoDe(config, o.tipo)}</small>{o.endereco && <small>{o.endereco}{o.cidade ? `, ${o.cidade}` : ''}</small>}{t === 'Hoje' && atrasada(o) && <small className="erro">Atrasada</small>}</span>
       <Sinais o={o} config={config}>{e.fila.some((i) => i.ordemId === o.id) && <CloudUpload size={16} aria-label="Com envio pendente" />}</Sinais></button>)}</div></section>)}
   </>;
 }
@@ -126,14 +126,14 @@ export function Atendimento({ id, config }: { id: string; config: Config }) {
   const itens = checklistDoTipo(config, o.tipo), mapa = o.endereco && `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent([o.endereco, o.cidade].filter(Boolean).join(', '))}`, comFotos = !!e.pacote?.comFotos;
   const recusas = e.fila.filter((i) => i.ordemId === o.id && i.estado === 'recusado');
   return <div className="atendimento">
-    {voltar}
-    <header className="topo"><div><h1>{o.cliente}</h1><p className="sub">{config.rotulos.ordem} #{o.numero}, {tipoDe(config, o.tipo)}</p></div><span className="sinais"><Prioridade p={o.prioridade} /><Etiqueta status={o.status as Status} config={config} /></span></header>
-    <Envios />
+    <div className="cabeca">{voltar}<Envios /></div>
+    <header className="topo"><div><h1>{o.cliente}</h1><p className="sub">{config.rotulos.ordem} #{o.numero}, {tipoDe(config, o.tipo)}</p></div><span className="sinais"><Prioridade p={o.prioridade} />{o.status === 'cancelada' && <Etiqueta status={o.status as Status} config={config} />}</span></header>
+    <Percurso o={o} config={config} />
     {recusas.map((i) => <Alerta key={i.seq}><strong>{nomeItem(i)} não foi aceito</strong><span>{i.erro}</span></Alerta>)}
     {erro && <Alerta>{erro}</Alerta>}{aviso && <p className="aviso" role="status">{aviso}</p>}
     <section className="cartao"><div className="contatos sem-linha">{mapa && <a href={mapa} target="_blank" rel="noreferrer"><MapPin size={20} /><span>{o.endereco}{o.cidade ? `, ${o.cidade}` : ''}{o.referencia && <small>{o.referencia}</small>}</span></a>}{o.cliente_telefone && <a href={`tel:${o.cliente_telefone.replace(/[^\d+]/g, '')}`}><Phone size={20} />{o.cliente_telefone}</a>}</div>
-      <dl>{o.inicio_previsto && <div><dt>Previsto</dt><dd>{dataHora(o.inicio_previsto)} até {hora(o.fim_previsto)}</dd></div>}{o.check_in_em && <div><dt>Check-in</dt><dd>{dataHora(o.check_in_em)}</dd></div>}{o.check_out_em && <div><dt>Check-out</dt><dd>{dataHora(o.check_out_em)}</dd></div>}{o.descricao && <div><dt>Observações do escritório</dt><dd>{o.descricao}</dd></div>}{!trabalhando && config.campos.filter((c) => c.tipo === 'texto_longo' && o.dados[c.chave]).map((c) => <div key={c.chave}><dt>{c.rotulo}</dt><dd>{o.dados[c.chave]}</dd></div>)}</dl></section>
-    {trabalhando && itens.length > 0 && <section className="cartao"><h2>Checklist</h2><div className="checklist">{itens.map((i) => <label key={i.chave}><input type="checkbox" checked={!!(marcas[i.chave] ?? o.checklist[i.chave])} onChange={(x) => marcar(i.chave, x.target.checked)} /><span>{i.rotulo}{i.obrigatorio ? ' *' : ''}</span></label>)}</div></section>}
+      <dl>{o.inicio_previsto && <div><dt>Previsto</dt><dd>{intervalo(o.inicio_previsto, o.fim_previsto)}</dd></div>}{o.check_in_em && <div><dt>Check-in</dt><dd>{dataFalada(o.check_in_em)}</dd></div>}{o.check_out_em && <div><dt>Check-out</dt><dd>{dataFalada(o.check_out_em)}</dd></div>}{o.descricao && <div><dt>Observações do escritório</dt><dd>{o.descricao}</dd></div>}{!trabalhando && config.campos.filter((c) => c.tipo === 'texto_longo' && o.dados[c.chave]).map((c) => <div key={c.chave}><dt>{c.rotulo}</dt><dd>{o.dados[c.chave]}</dd></div>)}</dl></section>
+    {trabalhando && itens.length > 0 && <section className="cartao"><h2 className="contado">Checklist<span>{itens.filter((i) => marcas[i.chave] ?? o.checklist[i.chave]).length} de {itens.length}</span></h2><div className="checklist">{itens.map((i) => <label key={i.chave}><input type="checkbox" checked={!!(marcas[i.chave] ?? o.checklist[i.chave])} onChange={(x) => marcar(i.chave, x.target.checked)} /><span>{i.rotulo}{i.obrigatorio ? ' *' : ''}</span></label>)}</div></section>}
     {comFotos && (trabalhando || o.anexos.length > 0) && <section className="cartao"><h2>Fotos</h2>
       {trabalhando && <><div className="momentos" role="group" aria-label="Momento da foto">{[['antes', 'Antes'], ['durante', 'Durante'], ['depois', 'Depois']].map(([k, n]) => <button key={k} type="button" aria-pressed={momento === k} onClick={() => setMomento(k!)}>{n}</button>)}</div>
         <div className="barra"><Botao onClick={() => camera.current?.click()} ocupado={indo === 'foto'}><Camera size={18} />Tirar foto</Botao><Botao tipo="leve" onClick={() => galeria.current?.click()} disabled={indo === 'foto'}>Escolher</Botao></div>

@@ -43,6 +43,8 @@ export function fatiar<T>(linhas: T[], tamanho: number, chave: (ultima: T) => st
   return { itens, proximo: linhas.length > tamanho ? chave(itens.at(-1)!) : null };
 }
 /** Situações em andamento. Escrito com IN para o banco usar o índice de situação. */
+/** Passou do horário e ninguém começou. Quem já está atendendo não conta. */
+export const ESPERANDO = "('aberta','agendada','em_deslocamento')";
 export const ABERTAS = "('aberta','agendada','em_deslocamento','em_atendimento')";
 
 export const auditar = (c: C, acao: string, alvo: string | null) =>

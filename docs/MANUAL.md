@@ -14,7 +14,7 @@
 - **Ordens**: crie a ordem, escolha o cliente, o responsável, a data e a hora. A ordem aparece no celular do técnico.
 - **Agenda**: veja quem está com o quê. O sistema avisa quando dois horários da mesma pessoa se cruzam.
 - **Mapa**: última posição de quem está no expediente e trajeto do dia. "Sem sinal" quer dizer que o celular parou de enviar, não que a pessoa parou de trabalhar.
-- **Ordem concluída**: abra e toque em **Gerar PDF** para enviar ao cliente. Reabrir e cancelar ficam em **Mais ações**.
+- **Ordem concluída**: abra e toque em **Gerar PDF** para enviar ao cliente. Reabrir e cancelar ficam no botão de três pontos (**Mais ações**).
 - **Relatórios**: totais do período, por responsável e por serviço, com planilha para baixar.
 
 **Localização da equipe**

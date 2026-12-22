@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CalendarDays, ChartColumn, ChevronRight, TriangleAlert, Database, ClipboardList, Download, Ellipsis, House, LocateFixed, Map as MapaIcone, Navigation, KeyRound, LogOut, Palette, Users, UsersRound } from 'lucide-react';
 import '@fontsource-variable/inter';
+import '@fontsource-variable/overpass';
 import './estilo.css';
 import type { Status } from '../../core/config.ts';
 import { api, ErroApi, esquecerVistos, navegar, useCaminho, useDados } from './api.ts';
@@ -14,7 +15,7 @@ import { MeuRastreio } from './campo/MeuRastreio.tsx';
 import { Mapa } from './telas/Mapa.tsx';
 import { Agenda } from './telas/Agenda.tsx';
 import { Clientes } from './telas/Clientes.tsx';
-import { Entrar, TrocarSenha } from './telas/Entrar.tsx';
+import { Entrar, Moldura, TrocarSenha } from './telas/Entrar.tsx';
 import { Dados } from './telas/Dados.tsx';
 import { Relatorios } from './telas/Relatorios.tsx';
 import { Equipe } from './telas/Equipe.tsx';
@@ -31,9 +32,9 @@ function Inicio({ s }: { s: Sessao }) {
     <>
       <header className="topo"><div><h1>Olá, {s.usuario.nome.split(' ')[0]}</h1><p className="sub">{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></header>
       {r.dados.atrasadas > 0 && <button className="alerta ir" onClick={() => navegar('/ordens', { situacao: 'atrasadas' })}><TriangleAlert size={18} aria-hidden /><span>{r.dados.atrasadas === 1 ? 'Um atendimento passou do horário' : `${r.dados.atrasadas} atendimentos passaram do horário`}</span><ChevronRight size={18} aria-hidden /></button>}
-      <div className="numeros">{(['aberta', 'agendada', 'em_deslocamento', 'em_atendimento'] as Status[]).map((k) => <button key={k} className={`s-${k}`} onClick={() => navegar('/ordens', { situacao: k })}><b>{r.dados.porStatus[k] ?? 0}</b><span>{rot.status[k]}</span></button>)}</div>
+      <div className="numeros">{(['aberta', 'agendada', 'em_deslocamento', 'em_atendimento'] as Status[]).map((k) => <button key={k} className={`s-${k}`} onClick={() => navegar('/ordens', { situacao: k })}><b className={r.dados.porStatus[k] ? '' : 'nada'}>{r.dados.porStatus[k] ?? 0}</b><span>{rot.status[k]}</span></button>)}</div>
       <h2>Hoje</h2>
-      {h.dados.marcadas.length ? <div className="lista">{h.dados.marcadas.map((o: any) => <Linha key={o.id} o={o} config={s.config} />)}</div>
+      {h.dados.marcadas.length ? <div className="lista">{h.dados.marcadas.map((o: any) => <Linha key={o.id} o={o} config={s.config} porHora />)}</div>
         : <Vazio titulo="Nada marcado para hoje">{adm && total === 0 && <ol className="passos"><li><button className="link" onClick={() => navegar('/personalizar')}>Coloque a marca da empresa</button></li><li><button className="link" onClick={() => navegar('/equipe')}>Cadastre a equipe</button></li><li><button className="link" onClick={() => navegar('/ordens')}>Crie a primeira {rot.ordem}</button></li></ol>}</Vazio>}
       {h.dados.semData.length > 0 && <><header className="topo menor"><h2>Esperando data</h2>{h.dados.semData.length > 5 && <button className="link" onClick={() => navegar('/ordens', { situacao: 'aberta' })}>Ver todas</button>}</header><div className="lista">{h.dados.semData.slice(0, 5).map((o: any) => <Linha key={o.id} o={o} config={s.config} />)}</div></>}
     </>
@@ -60,9 +61,9 @@ function App() {
     addEventListener('sessao-terminou', abrir); return () => removeEventListener('sessao-terminou', abrir);
   }, [abrir]);
   const campo = useCampo();
-  if (erro) return <main className="entrada"><Falhou erro={erro} tentar={abrir} /></main>;
-  if (!s) return inicio ? <Entrar marca={inicio.marca} primeiro={inicio.primeiroAcesso} pronto={abrir} /> : <main className="entrada"><Carregando /></main>;
-  if ((s.usuario as any).trocar_senha) return <main className="entrada"><div className="cartao vidro"><Marca marca={s.config.marca} /><h1>Crie sua senha</h1><TrocarSenha obrigatoria email={s.usuario.email} pronto={abrir} /></div></main>;
+  if (erro) return <Moldura><Falhou erro={erro} tentar={abrir} /></Moldura>;
+  if (!s) return inicio ? <Entrar marca={inicio.marca} primeiro={inicio.primeiroAcesso} pronto={abrir} /> : <main className="abrindo"><Carregando /></main>;
+  if ((s.usuario as any).trocar_senha) return <Moldura><Marca marca={s.config.marca} /><h1>Crie sua senha</h1><TrocarSenha obrigatoria email={s.usuario.email} pronto={abrir} /></Moldura>;
   const configCampo = campo.pacote?.config ?? s.config;
   const adm = s.usuario.perfil === 'admin', r = s.config.rotulos;
   // "Meu dia" e "Rastreio" só ocupam o menu de quem administra se a pessoa também vai a campo.

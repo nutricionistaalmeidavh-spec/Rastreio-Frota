@@ -68,10 +68,10 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
     await t.getByLabel('Serviço realizado *').fill('Instalação completa e testada'); await t.getByRole('button', { name: 'Concluir atendimento' }).click();
     await t.waitForTimeout(400); const area = (await t.locator('.assinar canvas').boundingBox())!; await t.mouse.move(area.x + 40, area.y + 100); await t.mouse.down(); await t.mouse.move(area.x + 120, area.y + 50, { steps: 6 }); await t.mouse.move(area.x + 220, area.y + 120, { steps: 6 }); await t.mouse.up();
     await t.getByLabel('Nome de quem assinou *').fill('Marta Lima'); await fotoCel('09-celular-concluir'); await t.getByRole('button', { name: 'Fazer check-out' }).click();
-    await t.locator('.topo .etiqueta', { hasText: 'Concluída' }).waitFor(); await semRolagemLateral(t, 'atendimento');
+    await t.locator('.percurso [aria-current]', { hasText: 'Concluída' }).waitFor(); await semRolagemLateral(t, 'atendimento');
     await p.goto(`${s.base}/ordens`); await p.getByRole('link', { name: /Mercado Aurora/ }).first().waitFor(); assert.equal(await p.locator('.linha', { hasText: '#1' }).getByText('Concluída').count(), 0, 'servidor ainda não sabe');
     await cel.setOffline(false); await t.getByText('Tudo enviado').waitFor({ timeout: 30_000 });
-    await p.getByLabel('Situação').selectOption(''); await p.locator('.linha', { hasText: '#1' }).click(); await p.locator('.topo .etiqueta', { hasText: 'Concluída' }).waitFor();
+    await p.getByLabel('Situação').selectOption(''); await p.locator('.linha', { hasText: '#1' }).click(); await p.locator('.percurso [aria-current]', { hasText: 'Concluída' }).waitFor();
     await p.getByRole('link', { name: /Ver no mapa/ }).first().waitFor(); assert.equal(await p.locator('.galeria img').count(), 2); await p.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.galeria img')].every((i) => i.complete && i.naturalWidth > 0));
     for (const x of ['Check-in', 'Check-out']) assert.equal(await p.locator('.historico strong', { hasText: x }).count(), 1); await p.screenshot({ path: `${PASTA}/10-os-concluida.png`, fullPage: true });
 

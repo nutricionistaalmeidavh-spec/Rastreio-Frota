@@ -50,6 +50,8 @@ Fica dentro da Central ArtiSys do Obra na Mão, na seção **Campo e Rastreio**,
 - [x] Início clicável, ações da ordem em "Mais ações", Personalizar em abas
 - [x] Explicações no ⓘ, movimento curto, confirmação ao concluir ações
 - [x] Busca de clientes por índice de texto e meses fechados guardados no relatório, refeitos quando uma ordem muda
+- [x] Acabamento: andamento da ordem como percurso, agenda por hora com a marca de agora, datas faladas, tela de entrada própria e troca de tela animada
+- [x] Atrasada só vale para quem ainda não começou
 - [ ] Conferir toque, animações e câmera em Android e iPhone reais
 
 Ideias para depois: cobrança e licença por instalação, aviso automático quando uma instalação ficar sem sinal.
