@@ -73,6 +73,7 @@ export const equipe = new Hono<Ctx>().use(soAdmin)
   });
 
 // ---------- Clientes e locais ----------
+const COMUM = 300;
 const cliente = z.object({
   nome, documento: opcional(30), telefone: opcional(30), observacao: opcional(1000),
   email: z.union([z.literal(''), email]).nullish().transform((v) => v || null),
@@ -82,9 +83,12 @@ const buscaCliente = (d: z.infer<typeof cliente>) => semAcento([d.nome, d.docume
 
 export const clientes = new Hono<Ctx>().use(soAdmin)
   .get('/', async (c) => {
-    const n = tamanhoPagina(c), q = c.req.query('busca')?.trim(), ativo = c.req.query('arquivados') === '1' ? 0 : 1, [id0, ...nome0] = (c.req.query('depois') ?? '').split('|');
-    const r = await c.env.DB.prepare(`SELECT id, nome, telefone, email, ativo FROM clientes WHERE ativo = ?${q ? " AND busca LIKE ? ESCAPE '\\'" : ''}${id0 ? ' AND (nome, id) > (?, ?)' : ''} ORDER BY nome, id LIMIT ?`)
-      .bind(ativo, ...(q ? [curinga(q)] : []), ...(id0 ? [nome0.join('|'), id0] : []), n + 1).all<any>();
+    const n = tamanhoPagina(c), q = c.req.query('busca')?.trim(), ativo = c.req.query('arquivados') === '1' ? 0 : 1, [id0, ...nome0] = (c.req.query('depois') ?? '').split('|'), db = c.env.DB;
+    const texto = semAcento(q ?? ''), frase = `"${texto.replace(/"/g, '""')}"`;
+    // Termo raro: vai pelo índice de texto (3 letras ou mais). Termo comum aparece logo na lista em ordem alfabética, e percorrer sai mais barato.
+    const raro = [...texto].length >= 3 && (await db.prepare(`SELECT COUNT(*) n FROM (SELECT rowid FROM clientes_busca WHERE busca MATCH ? LIMIT ${COMUM})`).bind(frase).first<{ n: number }>())!.n < COMUM;
+    const r = await db.prepare(`SELECT c.id, c.nome, c.telefone, c.email, c.ativo FROM ${raro ? 'clientes_busca b CROSS JOIN clientes c ON c.numero = b.rowid' : 'clientes c'} WHERE c.ativo = ?${raro ? ' AND b.busca MATCH ?' : q ? " AND c.busca LIKE ? ESCAPE '\\'" : ''}${id0 ? ' AND (c.nome, c.id) > (?, ?)' : ''} ORDER BY c.nome, c.id LIMIT ?`)
+      .bind(ativo, ...(raro ? [frase] : q ? [curinga(q)] : []), ...(id0 ? [nome0.join('|'), id0] : []), n + 1).all<any>();
     return c.json(fatiar(r.results, n, (x) => `${x.id}|${x.nome}`));
   })
   .get('/:id', async (c) => {

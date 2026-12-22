@@ -39,6 +39,8 @@ npm run test:volume  # três anos de dados: teto de linhas lidas por tela
 - O plano grátis do D1 conta linha lida, não consulta. Toda lista usa índice e continua de onde parou (`depois`), sem contar a tabela. `npm run test:volume` reprova quem voltar a percorrer tudo.
 - O celular do técnico manda as marcas do que já tem em `/api/campo` e só recebe o que mudou.
 - A busca de ordens usa `ordens_busca` (FTS5), mantida por gatilhos. Tabela virtual não entra em `wrangler d1 export`; use a cópia do painel ou o Time Travel.
+- Clientes têm busca igual (`clientes_busca`), a partir de 3 letras. Termo comum demais percorre a lista em ordem alfabética, que sai mais barato.
+- Relatório: meses fechados ficam em `relatorio_meses`. Gatilhos em `ordens` apagam o mês quando algo dele muda; coluna nova que entre na conta precisa entrar também no gatilho.
 - Agenda e app do técnico têm limite e avisam quando ele corta algo.
 
 ## Cópia, suporte e Central

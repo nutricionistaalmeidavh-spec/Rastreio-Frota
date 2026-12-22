@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { trechos } from '../core/relatorio.ts';
 import { readFileSync, readdirSync } from 'node:fs';
 import { aplicarPersonalizacao, configSchema } from '../core/config.ts';
 import { lerCsv, montarCsv } from '../web/src/csv.ts';
@@ -61,4 +62,11 @@ test('planilha vai e volta sem perder nada e não deixa passar fórmula', () => 
   const l = [['A; "b"', 'linha\n2'], ['=1+1', '+55 (16) 99999-0000'], ['-cmd|x', '1,5']];
   assert.deepEqual(lerCsv(montarCsv(['x', 'y'], l)), [['x', 'y'], l[0], ["'=1+1", '+55 (16) 99999-0000'], ["'-cmd|x", '1,5']]);
   assert.deepEqual(lerCsv('nome,tel\nAna,1\n\n'), [['nome', 'tel'], ['Ana', '1']]);
+});
+
+test('período do relatório é cortado nas viradas de mês do fuso da empresa', () => {
+  const t = trechos('2025-11-10T03:00:00.000Z', '2026-02-15T03:00:00.000Z', 'America/Sao_Paulo', '2026-01-20T00:00:00.000Z');
+  assert.deepEqual(t.map((x) => [x.de.slice(0, 13), x.ate.slice(0, 13), x.fechado]), [['2025-11-10T03', '2025-12-01T03', false], ['2025-12-01T03', '2026-01-01T03', true], ['2026-01-01T03', '2026-02-01T03', false], ['2026-02-01T03', '2026-02-15T03', false]]);
+  const m = trechos('2026-06-01T04:00:00.000Z', '2026-07-01T04:00:00.000Z', 'America/Manaus', '2026-12-01T00:00:00.000Z'); assert.equal(m.length, 1); assert.equal(m[0]!.fechado, true);
+  assert.equal(trechos('2026-01-01T03:00:00.000Z', '2026-01-01T05:00:00.000Z', 'America/Sao_Paulo', '2027-01-01T00:00:00.000Z').length, 1);
 });

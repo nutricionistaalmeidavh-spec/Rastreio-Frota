@@ -49,6 +49,7 @@ Fica dentro da Central ArtiSys do Obra na Mão, na seção **Campo e Rastreio**,
 - [x] Voltar mantém filtro e rolagem; janela com texto pergunta antes de fechar; telas já vistas abrem na hora
 - [x] Início clicável, ações da ordem em "Mais ações", Personalizar em abas
 - [x] Explicações no ⓘ, movimento curto, confirmação ao concluir ações
+- [x] Busca de clientes por índice de texto e meses fechados guardados no relatório, refeitos quando uma ordem muda
 - [ ] Conferir toque, animações e câmera em Android e iPhone reais
 
 Ideias para depois: cobrança e licença por instalação, aviso automático quando uma instalação ficar sem sinal.

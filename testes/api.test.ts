@@ -237,6 +237,13 @@ test('busca por pedaço de texto acompanha criação e edição da ordem', async
   assert.deepEqual(await acha('conector'), []); assert.deepEqual(await acha('car fon'), [o.id]);
 });
 
+test('busca de clientes acompanha cadastro, edição e importação', async () => {
+  const id = u(), acha = async (q: string, x = '') => (await adm.chamar('GET', `/clientes?busca=${encodeURIComponent(q)}${x}`)).corpo.itens.map((c: any) => c.id), c = { nome: 'Óptica Ipê "Centro"', telefone: '(16) 97777-1234' };
+  await adm.chamar('POST', '/clientes', { id, ...c }); for (const q of ['optica', 'IPÊ', 'e "cen', '977771234', '7-12']) assert.deepEqual(await acha(q), [id], q); assert.ok((await acha('ip')).includes(id)); assert.deepEqual(await acha('" OR busca:*'), []);
+  await adm.chamar('PUT', `/clientes/${id}`, { nome: 'Relojoaria Sol', telefone: c.telefone, ativo: false }); assert.deepEqual(await acha('optica'), []); assert.deepEqual(await acha('relojo'), []); assert.deepEqual(await acha('relojo', '&arquivados=1'), [id]);
+  const l = ['Quitanda A', 'Quitanda B'].map((nome) => ({ id: u(), localId: u(), nome })); await adm.chamar('POST', '/importar/clientes', { itens: l }); assert.deepEqual(await acha('quitanda'), l.map((x) => x.id));
+});
+
 test('celular que já tem tudo não baixa de novo', async () => {
   const a = (await tec.chamar('GET', '/campo')).corpo; assert.ok(a.config && a.ordens.length && a.marcaConfig && a.marcaOrdens);
   const igual = (await tec.chamar('GET', `/campo?config=${a.marcaConfig}&ordens=${a.marcaOrdens}`)).corpo; assert.deepEqual(Object.keys(igual).sort(), ['em', 'marcaConfig', 'marcaOrdens']);

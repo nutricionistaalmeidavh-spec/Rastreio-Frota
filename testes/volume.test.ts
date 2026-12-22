@@ -37,6 +37,14 @@ function encher(arquivo: string) {
   assert.equal(n.n, 20000); return t.n;
 }
 
+/** A mesma conta, feita direto no arquivo do banco, sem índice nem total guardado. */
+function conferir(arquivo: string, de: string, ate: string) {
+  const db = new DatabaseSync(arquivo, { readOnly: true }), n = (sql: string) => Object.values(db.prepare(sql).get(de, ate) as object)[0] as number, f = "FROM ordens WHERE status='concluida' AND concluida_em>=? AND concluida_em<?";
+  const r: Record<string, number> = { criadas: n('SELECT COUNT(*) FROM ordens WHERE criado_em>=? AND criado_em<?'), concluidas: n(`SELECT COUNT(*) ${f}`), canceladas: n("SELECT COUNT(DISTINCT h.ordem_id) FROM ordem_eventos h JOIN ordens o ON o.id=h.ordem_id WHERE h.para='cancelada' AND h.em>=? AND h.em<? AND o.status='cancelada'"), comAgenda: n(`SELECT COUNT(*) ${f} AND inicio_previsto IS NOT NULL AND iniciada_em IS NOT NULL`),
+    atrasadas: n(`SELECT COUNT(*) ${f} AND julianday(iniciada_em)-julianday(inicio_previsto)>15.0/1440`), minutos: n(`SELECT AVG((julianday(concluida_em)-julianday(iniciada_em))*1440) ${f} AND concluida_em>iniciada_em`), maiorCliente: n(`SELECT MAX(c) FROM (SELECT COUNT(*) c ${f} GROUP BY cliente_id)`) };
+  db.close(); return r;
+}
+
 test('cada tela lê pouco, mesmo com três anos de dados', { timeout: 300_000 }, async () => {
   const pasta = mkdtempSync(join(tmpdir(), 'volume-')), cfg = join(process.cwd(), 'wrangler.medidor.json'), g = JSON.parse(readFileSync('wrangler.gerado.json', 'utf8'));
   writeFileSync(cfg, JSON.stringify({ ...g, main: 'testes/medidor.ts' })); writeFileSync('.dev.vars', `CODIGO_PRIMEIRO_ACESSO=x\nSEGREDO_SENHAS=${'x'.repeat(40)}\nCENTRAL_URL=http://localhost:8799\n`);
@@ -54,9 +62,17 @@ test('cada tela lê pouco, mesmo com três anos de dados', { timeout: 300_000 },
     await ver('início: totais', 500, '/resumo'); await ver('início: hoje', 2500, `/agenda?de=${d(0)}&ate=${d(1)}`); await ver('agenda: semana', 2500, `/agenda?de=${d(-2)}&ate=${d(5)}`); await ver('agenda: um ano atrás', 2500, `/agenda?de=${d(-372)}&ate=${d(-365)}`);
     await ver('ordens em andamento', 1500, '/ordens?status=abertas'); await ver('ordens atrasadas', 1000, '/ordens?status=atrasadas'); await ver('todas as ordens', 300, '/ordens?status='); await ver('todas, bem lá no fim', 300, '/ordens?status=&depois=5000'); await ver('concluídas', 300, '/ordens?status=concluida');
     assert.equal((await ver('busca', 400, '/ordens?status=&busca=cliente%2077')).itens.length, 25); await ver('uma ordem', 60, '/ordens/00000005-0000-4000-8000-000000000064');
-    await ver('clientes', 60, '/clientes'); await ver('busca de clientes', 4100, '/clientes?busca=cliente%2077'); await ver('mapa ao vivo', 400, '/rastreio/agora');
+    await ver('clientes', 60, '/clientes'); assert.equal((await ver('busca de clientes', 1000, '/clientes?busca=cliente%2077')).itens.length, 11, 'o 77 e do 770 ao 779'); assert.equal((await ver('busca, termo comum', 1000, '/clientes?busca=cliente')).itens.length, 25); await ver('busca, nada encontrado', 50, '/clientes?busca=xyzxyz'); await ver('mapa ao vivo', 400, '/rastreio/agora');
     assert.ok((await ver('trajeto do dia', 1500, `/rastreio/historico?usuario=${TEC}&de=${d(-1)}&ate=${d(0)}`)).posicoes.length > 500);
-    await ver('relatório do mês', 6000, `/relatorio?de=${d(-30)}&ate=${d(0)}`); await ver('relatório do ano', 80000, `/relatorio?de=${d(-365)}&ate=${d(0)}`); await ver('exportar ordens (parte)', 4000, `/exportar/ordens?de=${d(-365)}&ate=${d(0)}`);
+    await ver('relatório do mês', 6000, `/relatorio?de=${d(-30)}&ate=${d(0)}`);
+    const DE = d(-365), ATE = d(0), ano = `/relatorio?de=${DE}&ate=${ATE}`, frio = await ver('relatório do ano, 1ª vez', 40000, ano), quente = await ver('relatório do ano, demais', 6000, ano);
+    assert.deepEqual(quente, frio, 'guardado é igual ao contado'); const certo = conferir(join(pasta, arq), DE, ATE);
+    for (const k of ['criadas', 'concluidas', 'canceladas', 'atrasadas', 'comAgenda']) assert.equal(frio.geral[k], certo[k], k); assert.ok(Math.abs(frio.geral.minutos - certo.minutos) < 1e-6);
+    for (const k of ['porResponsavel', 'porTipo']) assert.equal(frio[k].reduce((n: number, x: any) => n + x.concluidas, 0), certo.concluidas, k); assert.equal(frio.porCliente.length, 10); assert.equal(frio.porCliente[0].concluidas, certo.maiorCliente);
+    // Reabrir uma ordem de mês fechado muda o relatório na hora, e só aquele mês é recontado.
+    const velha = '00000005-0000-4000-8000-' + (17001).toString(16).padStart(12, '0'), h = { cookie: '__Host-sessao=adm', origin: `http://localhost:${porta}`, 'content-type': 'application/json' }, o = await (await fetch(`${base}/ordens/${velha}`, { headers: h })).json() as any; assert.equal(o.status, 'concluida');
+    assert.equal((await fetch(`${base}/ordens/${velha}/status`, { method: 'POST', headers: h, body: JSON.stringify({ para: 'em_atendimento', revisao: o.revisao }) })).status, 200);
+    const depois = await ver('relatório do ano, após reabrir OS antiga', 9000, ano); assert.equal(depois.geral.concluidas, frio.geral.concluidas - 1); assert.equal(depois.geral.criadas, frio.geral.criadas); await ver('exportar ordens (parte)', 4000, `/exportar/ordens?de=${d(-365)}&ate=${d(0)}`);
     await ver('Central: 1ª vez no dia', 80000, '/central'); await ver('Central: demais', 40, '/central');
     const campo = await ver('técnico: 1ª vez', 600, '/campo', 'tec'); assert.ok(campo.ordens.length > 5);
     const de = await ver('técnico: nada mudou', 600, `/campo?config=${campo.marcaConfig}&ordens=${campo.marcaOrdens}`, 'tec'); assert.equal(de.ordens, undefined);
