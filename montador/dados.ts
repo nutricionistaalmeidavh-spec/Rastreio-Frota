@@ -12,6 +12,6 @@ export async function pedir<T = any>(rota: string, metodo = 'GET', corpo?: unkno
 }
 export const dados = <T = any>(rota: string, metodo = 'GET', corpo?: unknown) => pedir<T>(`${BASE}/dados${rota}`, metodo, corpo);
 
-export type Cliente = { id: string; nicho: string; nome: string; plano: string; contato: string; cor: string; conta_id: string | null; conta_nome: string | null; url: string | null; versao: string | null; publicado_em: string | null; com_fotos: boolean; instalacao_id: string | null; situacao: 'rascunho' | 'mudou' | 'versao_nova' | 'em_dia' };
+export type Cliente = { id: string; nicho: string; nome: string; plano: string; contato: string; cor: string; conta_id: string | null; conta_nome: string | null; url: string | null; versao: string | null; publicado_em: string | null; com_fotos: boolean; instalacao_id: string | null; modo: 'artisys' | 'cliente'; fila: 'pedido' | 'fazendo' | null; pedido_em: string | null; etapa: number; falha: string | null; codigo: string | null; situacao: 'rascunho' | 'mudou' | 'versao_nova' | 'em_dia' };
 export type Ficha = Cliente & { revisao: number; versaoNova: string; config: Config };
 export type Lista = { clientes: Cliente[]; nichos: string[]; planos: string[]; versao: string; ligado_em: string | null };

@@ -2,7 +2,9 @@ import { Falha } from './falha.ts';
 import type { Nuvem } from './cloudflare.ts';
 import type { Config } from '../core/config.ts';
 
-export type Cliente = { id: string; nicho: string; nome: string; plano: string; contato: string; ajustes: string; conta_id: string | null; conta_nome: string | null; d1_id: string | null; com_fotos: number; envio: string | null; url: string | null; versao: string | null; publicado_em: string | null; instalacao_id: string | null; revisao: number; publicada_revisao: number | null; criado_em: string };
+export type Cliente = { id: string; nicho: string; nome: string; plano: string; contato: string; ajustes: string; conta_id: string | null; conta_nome: string | null; d1_id: string | null; com_fotos: number; envio: string | null; url: string | null; versao: string | null; publicado_em: string | null; instalacao_id: string | null; revisao: number; publicada_revisao: number | null; criado_em: string; modo: 'artisys' | 'cliente'; fila: 'pedido' | 'fazendo' | null; pedido_em: string | null; pedido_revisao: number | null; etapa: number; falha: string | null; codigo: string | null; chave: string | null };
+/** Clientes hospedados pela ArtiSys ganham endereço no domínio dela. */
+const DOMINIO = 'artisys.dev', ZONA = 'e5771d288f23172d3fab970d402aaf59';
 export type Pacote = { versao: string; compatibilidade: string; headers: string; arquivos: Record<string, { hash: string; size: number; tipo: string }>; migracoes: { nome: string; sql: string }[] };
 type Ambiente = { DB: D1Database; ASSETS: Fetcher };
 export const PASSOS = ['preparar', 'banco', 'arquivos', 'sistema', 'ativar'] as const;
@@ -13,11 +15,11 @@ const ler = async (env: Ambiente, caminho: string) => { const r = await env.ASSE
 export const lerPacote = async (env: Ambiente) => (await ler(env, 'pacote.json')).json() as Promise<Pacote>;
 const guardar = (env: Ambiente, c: Cliente, p: Partial<Cliente>) => { Object.assign(c, p); const k = Object.keys(p); return env.DB.prepare(`UPDATE clientes SET ${k.map((x) => `${x} = ?`).join(', ')} WHERE id = ?`).bind(...Object.values(p), c.id).run(); };
 /** Código que a pessoa digita uma vez: sem letras que se confundem. */
-const codigo = () => { const L = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b: number[] = []; while (b.length < 16) for (const x of crypto.getRandomValues(new Uint8Array(32))) if (x < 248 && b.length < 16) b.push(x % 31); return b.map((x) => L[x]).join('').replace(/(.{4})(?=.)/g, '$1-'); };
+export const codigo = () => { const L = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b: number[] = []; while (b.length < 16) for (const x of crypto.getRandomValues(new Uint8Array(32))) if (x < 248 && b.length < 16) b.push(x % 31); return b.map((x) => L[x]).join('').replace(/(.{4})(?=.)/g, '$1-'); };
 const segredo = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** Cada passo pode ser repetido sem estragar o anterior: se a internet cair no meio, é só publicar de novo. */
-export async function executar(passo: Passo, env: Ambiente, cf: Nuvem, c: Cliente, config: Config, extra: { chave?: string }): Promise<Record<string, unknown>> {
+export async function executar(passo: Passo, env: Ambiente, cf: Nuvem, c: Cliente, config: Config, extra: { chave?: string; codigo?: string }): Promise<Record<string, unknown>> {
   const a = conta(c), nome = worker(c), sql = (q: string, params?: unknown[]) => cf.pedir<any[]>('gravar no banco', 'POST', `${a}/d1/database/${c.d1_id}/query`, { sql: q, ...(params ? { params } : {}) });
 
   if (passo === 'preparar') {
@@ -56,7 +58,7 @@ export async function executar(passo: Passo, env: Ambiente, cf: Nuvem, c: Client
     // Os segredos nascem uma vez só. Trocar o das senhas depois derrubaria o acesso de todo mundo.
     const s = await cf.cru('GET', `${a}/workers/scripts/${nome}/settings`);
     if (!s.ok && s.status !== 404) throw new Falha(502, 'Não consegui conferir a instalação atual. Nada foi alterado; tente de novo.');
-    const tem = (n: string) => !!s.ok && (s.result?.bindings ?? []).some((b: any) => b.name === n), novo = tem('CODIGO_PRIMEIRO_ACESSO') ? null : codigo();
+    const tem = (n: string) => !!s.ok && (s.result?.bindings ?? []).some((b: any) => b.name === n), novo = extra.codigo ?? (tem('CODIGO_PRIMEIRO_ACESSO') ? null : codigo());
     if (c.publicado_em && !tem('SEGREDO_SENHAS')) throw new Falha(409, 'O sistema deste cliente não está mais na conta escolhida. Confira na Cloudflare antes de publicar por cima.');
     const meta = {
       main_module: 'worker.js', compatibility_date: pacote.compatibilidade, observability: { enabled: true }, keep_bindings: ['secret_text', 'secret_key', 'plain_text'],
@@ -74,7 +76,11 @@ export async function executar(passo: Passo, env: Ambiente, cf: Nuvem, c: Client
   let sub = (await cf.cru('GET', `${a}/workers/subdomain`)).result?.subdomain as string | undefined;
   if (!sub) sub = (await cf.pedir<{ subdomain: string }>('criar o endereço da conta', 'PUT', `${a}/workers/subdomain`, { subdomain: `${c.id}-campo` })).subdomain;
   await cf.pedir('abrir o endereço', 'POST', `${a}/workers/scripts/${nome}/subdomain`, { enabled: true, previews_enabled: false });
-  const url = `https://${nome}.${sub}.workers.dev`, t = new Date().toISOString();
+  let url = `https://${nome}.${sub}.workers.dev`; const t = new Date().toISOString();
+  if (c.modo === 'artisys') {
+    const d = await cf.cru('PUT', `${a}/workers/domains`, { hostname: `${nome}.${DOMINIO}`, service: nome, zone_id: ZONA, environment: 'production' });
+    if (d.ok) url = `https://${nome}.${DOMINIO}`; else { console.warn(`Domínio: ${d.erros[0]?.message ?? d.status}`); if (c.url) url = c.url; }
+  }
   if (extra.chave) await sql('INSERT INTO manutencao (chave, json) VALUES (?1, ?2) ON CONFLICT(chave) DO UPDATE SET json = excluded.json', ['central', JSON.stringify({ chave: extra.chave, url, ligada_em: t })]);
   await guardar(env, c, { url, versao: pacote.versao, publicado_em: t });
   return { url, versao: pacote.versao };
