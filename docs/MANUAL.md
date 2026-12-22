@@ -3,8 +3,8 @@
 ## Para o administrador
 
 **Primeiro dia**
-1. Abra o endereço enviado pela ArtiSys, informe o código de primeiro acesso e crie sua conta. O código serve uma vez só.
-2. Em **Personalizar**, coloque logo, cores, tipos de serviço e os campos da ordem.
+1. Abra o endereço enviado pela ArtiSys, informe o código de primeiro acesso e crie sua conta. O código serve uma vez só. A marca, os serviços e os campos combinados já vêm prontos.
+2. Em **Expediente**, confira os dias e o horário em que a equipe é acompanhada.
 3. Em **Equipe**, adicione cada pessoa e passe a senha provisória. Ela troca no primeiro acesso.
 4. Em **Dados e suporte**, importe seus clientes por planilha CSV. Há um modelo para baixar, e você confere tudo antes de gravar.
 
@@ -14,11 +14,11 @@
 - **Ordens**: crie a ordem, escolha o cliente, o responsável, a data e a hora. A ordem aparece no celular do técnico.
 - **Agenda**: veja quem está com o quê. O sistema avisa quando dois horários da mesma pessoa se cruzam.
 - **Mapa**: última posição de quem está no expediente e trajeto do dia. "Sem sinal" quer dizer que o celular parou de enviar, não que a pessoa parou de trabalhar.
-- **Ordem concluída**: abra e toque em **Gerar PDF** para enviar ao cliente. Reabrir e cancelar ficam em **Mais ações**.
+- **Ordem concluída**: abra e toque em **Gerar PDF** para enviar ao cliente. Reabrir e cancelar ficam no botão de três pontos (**Mais ações**).
 - **Relatórios**: totais do período, por responsável e por serviço, com planilha para baixar.
 
 **Localização da equipe**
-- O horário e os dias de rastreio ficam em **Personalizar**, aba **Rastreio**. Fora deles nada é gravado, salvo hora extra iniciada pela própria pessoa.
+- O horário e os dias de rastreio ficam em **Expediente**. Fora deles nada é gravado, salvo hora extra iniciada pela própria pessoa.
 - Em **Equipe**, baixe o **Termo de localização em PDF** de cada pessoa, recolha a assinatura e guarde. O texto é um modelo: peça para seu advogado ou contador revisar.
 
 **Cópia dos dados**

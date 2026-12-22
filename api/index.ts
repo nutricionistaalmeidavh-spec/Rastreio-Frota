@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import { aplicarPersonalizacao, personalizacaoSchema } from '../core/config.ts';
+import { expedienteSchema } from '../core/config.ts';
 import { auditar, corpo, Falha, lerConfig, semIcone, soAdmin, type Ctx, type Env } from './base.ts';
 import { conta, exigirSessao, publicas } from './rotas/acesso.ts';
 import { clientes, equipe } from './rotas/cadastros.ts';
@@ -53,19 +53,17 @@ app.get('/api/icone.png', async (c) => {
 });
 app.use('/api/*', exigirSessao);
 app.route('/api', conta);
-app.put('/api/config', soAdmin, async (c) => {
-  const d = await corpo(c, z.object({ revisao: z.number().int(), config: personalizacaoSchema }));
-  const { config, revisao } = await lerConfig(c.env.DB);
-  if (revisao !== d.revisao) throw new Falha(409, 'Outra pessoa mudou a personalização. Recarregue a página.', { codigo: 'REVISAO' });
-  let nova;
-  try { nova = aplicarPersonalizacao(config, d.config); } catch (e) { throw new Falha(400, e instanceof z.ZodError ? 'Confira a personalização.' : (e as Error).message); }
-  if (!nova.tiposServico.some((t) => t.ativo)) throw new Falha(400, 'Deixe pelo menos um tipo de serviço ativo.');
-  const [r] = await c.env.DB.batch([
-    c.env.DB.prepare('INSERT INTO personalizacao (id, json, revisao) VALUES (1, ?1, ?2 + 1) ON CONFLICT(id) DO UPDATE SET json = excluded.json, revisao = excluded.revisao WHERE personalizacao.revisao = ?2').bind(JSON.stringify(nova), revisao),
-    auditar(c, 'config.alterada', null),
+const REVISAO = () => new Falha(409, 'Outra pessoa mudou a configuração. Recarregue a página.', { codigo: 'REVISAO' });
+/** Única configuração que muda depois de instalado. O resto é definido no montador e vem com a publicação. */
+app.put('/api/expediente', soAdmin, async (c) => {
+  const { revisao, ...d } = await corpo(c, expedienteSchema.and(z.object({ revisao: z.number().int() }))), db = c.env.DB, texto = JSON.stringify(d);
+  if ((await lerConfig(db)).revisao !== revisao) throw REVISAO();
+  const [r] = await db.batch([
+    db.prepare("INSERT INTO personalizacao (id, json, revisao) VALUES (1, json_object('expediente', json(?1)), ?2 + 1) ON CONFLICT(id) DO UPDATE SET json = json_set(personalizacao.json, '$.expediente', json(?1)), revisao = excluded.revisao WHERE personalizacao.revisao = ?2").bind(texto, revisao),
+    auditar(c, 'expediente.alterado', texto),
   ]);
-  if (!r!.meta.changes) throw new Falha(409, 'Outra pessoa mudou a personalização. Recarregue a página.', { codigo: 'REVISAO' });
-  return c.json({ config: semIcone(nova), revisaoConfig: revisao + 1 });
+  if (!r!.meta.changes) throw REVISAO();
+  const n = await lerConfig(db); return c.json({ config: semIcone(n.config), revisaoConfig: n.revisao });
 });
 app.route('/api', entrega);
 app.route('/api', campo);

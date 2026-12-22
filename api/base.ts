@@ -43,6 +43,8 @@ export function fatiar<T>(linhas: T[], tamanho: number, chave: (ultima: T) => st
   return { itens, proximo: linhas.length > tamanho ? chave(itens.at(-1)!) : null };
 }
 /** Situações em andamento. Escrito com IN para o banco usar o índice de situação. */
+/** Passou do horário e ninguém começou. Quem já está atendendo não conta. */
+export const ESPERANDO = "('aberta','agendada','em_deslocamento')";
 export const ABERTAS = "('aberta','agendada','em_deslocamento','em_atendimento')";
 
 export const auditar = (c: C, acao: string, alvo: string | null) =>
@@ -50,8 +52,7 @@ export const auditar = (c: C, acao: string, alvo: string | null) =>
 
 export async function lerConfig(db: D1Database): Promise<{ config: Config; revisao: number }> {
   const linha = await db.prepare('SELECT json, revisao FROM personalizacao WHERE id = 1').first<{ json: string; revisao: number }>();
-  if (!linha) return { config: configSchema.parse(arquivo), revisao: 0 };
-  return { config: configSchema.parse({ ...arquivo, ...JSON.parse(linha.json), nicho: arquivo.nicho }), revisao: linha.revisao };
+  return { config: configSchema.parse({ ...arquivo, rastreio: { ...arquivo.rastreio, ...(linha && JSON.parse(linha.json).expediente) } }), revisao: linha?.revisao ?? 0 };
 }
 
 /** O ícone só interessa ao celular na instalação e tem rota própria: não vai junto com a configuração. */

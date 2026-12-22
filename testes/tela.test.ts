@@ -43,9 +43,8 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
     await b('Salvar mesmo assim').click(); await p.getByText('OS #2').waitFor();
     await p.getByRole('link', { name: 'Agenda' }).click(); await p.locator('.evento:visible').first().waitFor(); assert.equal(await p.locator('.evento:visible').count(), 2); await foto('05-agenda');
 
-    await p.getByRole('link', { name: 'Personalizar' }).click(); await p.getByLabel('Nome da empresa').fill('Aurora Segurança'); await p.getByLabel('Cor principal').fill('#f2b705');
-    await p.getByRole('tab', { name: 'Campos' }).click(); await b('Criar campo').click(); await p.getByLabel('Nome do campo').fill('Altura da instalação'); await b('Pronto').click(); await foto('06-personalizar'); await b('Salvar').click(); await p.getByText('Personalização salva').waitFor();
-    await p.getByRole('link', { name: 'Clientes' }).click(); await b(/Mercado Aurora/).click(); await p.getByText('Rua das Palmeiras, 120').waitFor(); await b('Fechar').click();
+    assert.equal(await p.getByRole('link', { name: 'Personalizar' }).count(), 0);
+    await p.getByRole('link', { name: 'Clientes' }).click(); await p.locator('h1', { hasText: 'Clientes' }).waitFor(); await b(/Mercado Aurora/).click(); await p.getByText('Rua das Palmeiras, 120').waitFor(); await b('Fechar').click();
 
     // Técnico no celular.
     const cel = await nav.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, geolocation: { latitude: -21.1767, longitude: -47.8208, accuracy: 8 }, permissions: ['geolocation'], userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36', locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' }), t = await cel.newPage(); t.setDefaultTimeout(10_000); t.on('pageerror', (e) => erros.push(e.message));
@@ -68,15 +67,15 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
     await t.getByLabel('Serviço realizado *').fill('Instalação completa e testada'); await t.getByRole('button', { name: 'Concluir atendimento' }).click();
     await t.waitForTimeout(400); const area = (await t.locator('.assinar canvas').boundingBox())!; await t.mouse.move(area.x + 40, area.y + 100); await t.mouse.down(); await t.mouse.move(area.x + 120, area.y + 50, { steps: 6 }); await t.mouse.move(area.x + 220, area.y + 120, { steps: 6 }); await t.mouse.up();
     await t.getByLabel('Nome de quem assinou *').fill('Marta Lima'); await fotoCel('09-celular-concluir'); await t.getByRole('button', { name: 'Fazer check-out' }).click();
-    await t.locator('.topo .etiqueta', { hasText: 'Concluída' }).waitFor(); await semRolagemLateral(t, 'atendimento');
+    await t.locator('.percurso [aria-current]', { hasText: 'Concluída' }).waitFor(); await semRolagemLateral(t, 'atendimento');
     await p.goto(`${s.base}/ordens`); await p.getByRole('link', { name: /Mercado Aurora/ }).first().waitFor(); assert.equal(await p.locator('.linha', { hasText: '#1' }).getByText('Concluída').count(), 0, 'servidor ainda não sabe');
     await cel.setOffline(false); await t.getByText('Tudo enviado').waitFor({ timeout: 30_000 });
-    await p.getByLabel('Situação').selectOption(''); await p.locator('.linha', { hasText: '#1' }).click(); await p.locator('.topo .etiqueta', { hasText: 'Concluída' }).waitFor();
+    await p.getByLabel('Situação').selectOption(''); await p.locator('.linha', { hasText: '#1' }).click(); await p.locator('.percurso [aria-current]', { hasText: 'Concluída' }).waitFor();
     await p.getByRole('link', { name: /Ver no mapa/ }).first().waitFor(); assert.equal(await p.locator('.galeria img').count(), 2); await p.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.galeria img')].every((i) => i.complete && i.naturalWidth > 0));
     for (const x of ['Check-in', 'Check-out']) assert.equal(await p.locator('.historico strong', { hasText: x }).count(), 1); await p.screenshot({ path: `${PASTA}/10-os-concluida.png`, fullPage: true });
 
     // Rastreio: expediente o dia todo para o teste valer a qualquer hora.
-    await p.goto(`${s.base}/personalizar`); await p.getByRole('tab', { name: 'Rastreio' }).click(); for (const d of ['Dom']) await p.getByLabel(d, { exact: true }).check(); await p.getByLabel('Início do expediente').fill('00:00'); await p.getByLabel('Fim do expediente').fill('23:59'); await b('Salvar').click(); await p.getByText('Personalização salva').waitFor();
+    await p.getByRole('link', { name: 'Expediente' }).click(); for (const d of ['Dom']) await p.getByLabel(d, { exact: true }).check(); await p.getByLabel('Início do expediente').fill('00:00'); await p.getByLabel('Fim do expediente').fill('23:59'); await foto('11-expediente'); await b('Salvar').click(); await p.getByText('Expediente salvo').waitFor();
     await t.getByRole('link', { name: 'Rastreio' }).click(); await t.getByLabel(/Li e entendi/).check(); await fotoCel('11-celular-rastreio'); await t.getByRole('button', { name: 'Conectar este celular' }).click();
     const link = (await t.getByRole('link', { name: 'Configurar o app' }).getAttribute('href'))!, cfg = new URLSearchParams(link.split('?')[1]!.split('#')[0]);
     assert.match(link, /^intent:\/\/config\?.*scheme=org\.traccar\.client/); assert.equal(cfg.get('url'), `${s.base}/api/gps`); await fotoCel('12-celular-conectar');
@@ -114,8 +113,8 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
 
     // Administrador no celular: todas as telas cabem.
     await p.setViewportSize({ width: 390, height: 844 });
-    for (const r of ['/', '/ordens', '/agenda', '/clientes', '/equipe', '/personalizar', '/mapa', '/campo', '/rastreio', '/relatorios', '/dados']) { await p.goto(s.base + r); await p.locator('#conteudo h1').waitFor(); await semRolagemLateral(p, r); }
-    await p.goto(s.base); await b('Mais').click(); await p.getByRole('button', { name: 'Personalizar' }).click(); await p.locator('h1', { hasText: 'Personalizar' }).waitFor(); await foto('14-celular-personalizar');
+    for (const r of ['/', '/ordens', '/agenda', '/clientes', '/equipe', '/expediente', '/mapa', '/campo', '/rastreio', '/relatorios', '/dados']) { await p.goto(s.base + r); await p.locator('#conteudo h1').waitFor(); await semRolagemLateral(p, r); }
+    await p.goto(s.base); await b('Mais').click(); await p.getByRole('button', { name: 'Expediente' }).click(); await p.locator('h1', { hasText: 'Expediente' }).waitFor(); await foto('14-celular-expediente');
     assert.deepEqual(erros, []);
   } catch (e) { for (const [i, c] of nav.contexts().entries()) for (const pg of c.pages()) await pg.screenshot({ path: `${PASTA}/falha-${i}.png` }); throw e;
   } finally { await nav.close(); s.parar(); }

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Plus } from 'lucide-react';
-import { STATUS, TIPOS_CAMPO, type Campo as Def, type Config, type ItemChecklist, type Rastreio, type TipoServico } from '../../../core/config.ts';
-import { api, useGuardado, useVigia } from '../api.ts';
-import { Alerta, aplicarCor, Arquivo, Botao, Campo, Dialogo, feito, gerarIcone, Info, Marca, useEnvio } from '../ui.tsx';
-import type { Sessao } from './Ordens.tsx';
+import { STATUS, TIPOS_CAMPO, type Campo as Def, type Config, type ItemChecklist, type Rastreio, type TipoServico } from '../core/config.ts';
+import { useGuardado, useVigia } from '../web/src/api.ts';
+import { Alerta, aplicarCor, Arquivo, Botao, Campo, Dialogo, feito, gerarIcone, Info, useEnvio } from '../web/src/ui.tsx';
 
 const NOMES: Record<(typeof TIPOS_CAMPO)[number], string> = { texto: 'Texto curto', texto_longo: 'Texto longo', numero: 'Número', data: 'Data', selecao: 'Escolher uma opção', multipla: 'Escolher várias', sim_nao: 'Sim ou não' };
 const criarChave = (rotulo: string, usadas: string[]) => { const b = (rotulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[_\d]+|_+$/g, '') || 'campo').slice(0, 34); let k = b, n = 2; while (usadas.includes(k)) k = `${b}_${n++}`; return k; };
@@ -39,16 +38,16 @@ function FormCampo({ atual, config, aoFechar, salvar }: { atual?: Def; config: C
 
 const ABAS = [['marca', 'Marca'], ['campos', 'Campos'], ['servicos', 'Serviços'], ['conclusao', 'Conclusão'], ['rastreio', 'Rastreio'], ['nomes', 'Nomes']] as const;
 
-export function Personalizar({ s, mudou }: { s: Sessao; mudou: (c: Config, revisao: number) => void }) {
-  const [c, setC] = useState(s.config), [campo, setCampo] = useState<Def | 'novo' | null>(null), [aba, setAba] = useGuardado('aba', 'marca'), [ordenar, setOrdenar] = useState(false), form = useRef<HTMLFormElement>(null), [erroLogo, setErroLogo] = useState('');
-  const alterado = JSON.stringify(c) !== JSON.stringify(s.config); useVigia(alterado);
+export function Personalizar({ inicial, titulo, mudou, salvar }: { inicial: Config; titulo: string; mudou: (c: Config) => void; salvar: (c: Omit<Config, 'nicho'>) => Promise<Config> }) {
+  const [c, setC] = useState(inicial), [campo, setCampo] = useState<Def | 'novo' | null>(null), [aba, setAba] = useGuardado('aba', 'marca'), [ordenar, setOrdenar] = useState(false), form = useRef<HTMLFormElement>(null), [erroLogo, setErroLogo] = useState('');
+  const alterado = JSON.stringify(c) !== JSON.stringify(inicial); useVigia(alterado); useEffect(() => mudou(c), [c]);
   // Saiu sem salvar: a cor de teste não fica no resto do sistema.
-  const cor = useRef(s.config.marca.cor); cor.current = s.config.marca.cor; useEffect(() => () => aplicarCor(cor.current), []);
+  const cor = useRef(inicial.marca.cor); cor.current = inicial.marca.cor; useEffect(() => () => aplicarCor(cor.current), []);
   const set = (p: Partial<Config>) => { setC({ ...c, ...p }); };
   const { ocupado, erro, submeter } = useEnvio(async () => {
     const icone = await gerarIcone(c.marca).catch(() => null);
-    const { nicho: _n, ...resto } = c, config = { ...resto, marca: { ...c.marca, icone } }, r = await api('/config', 'PUT', { revisao: s.revisaoConfig, config });
-    mudou(r.config, r.revisaoConfig); setC(r.config); feito('Personalização salva');
+    const { nicho: _n, ...resto } = c, r = await salvar({ ...resto, marca: { ...c.marca, icone } });
+    setC(r); feito('Cliente salvo');
   });
   const mover = (i: number, d: number) => { const l = [...c.campos]; const [x] = l.splice(i, 1); l.splice(i + d, 0, x!); set({ campos: l }); };
   const tipo = (i: number, p: Partial<TipoServico>) => set({ tiposServico: c.tiposServico.map((t, k) => k === i ? { ...t, ...p } : t) });
@@ -57,11 +56,11 @@ export function Personalizar({ s, mudou }: { s: Sessao; mudou: (c: Config, revis
   const rot = (k: 'ordem' | 'ordens' | 'tecnico' | 'tecnicos' | 'cliente' | 'clientes', nome: string) => <Campo rotulo={nome}>{(p) => <input {...p} required maxLength={30} value={c.rotulos[k]} onChange={(e) => set({ rotulos: { ...c.rotulos, [k]: e.target.value } })} />}</Campo>;
   return (
     <form ref={form} onSubmit={submeter} className="personalizar" onInvalidCapture={(e) => { const a = (e.target as HTMLElement).closest<HTMLElement>('[data-aba]')?.dataset.aba; if (a && a !== aba) { e.preventDefault(); setAba(a); setTimeout(() => form.current?.reportValidity(), 50); } }}>
-      <header className="topo"><h1>Personalizar</h1></header>
+      <header className="topo"><h1>{titulo}</h1></header>
       <div className="abas" role="tablist" aria-label="Partes da personalização">{ABAS.map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={(e) => { setAba(k); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' }); }}>{n}</button>)}</div>
-      <section className="cartao" data-aba="marca" hidden={aba !== 'marca'}><h2>Marca</h2><div className="previa"><Marca marca={c.marca} /></div><div className="grade">
+      <section className="cartao" data-aba="marca" hidden={aba !== 'marca'}><h2>Marca</h2><div className="grade">
         <Campo rotulo="Nome da empresa">{(p) => <input {...p} required maxLength={60} value={c.marca.nome} onChange={(e) => set({ marca: { ...c.marca, nome: e.target.value } })} />}</Campo>
-        <Campo rotulo="Cor principal">{(p) => <input {...p} type="color" value={c.marca.cor} onChange={(e) => { aplicarCor(e.target.value); set({ marca: { ...c.marca, cor: e.target.value } }); }} />}</Campo>
+        <Campo rotulo="Cor principal">{(p) => <div className="cor"><input {...p} type="color" value={c.marca.cor} onChange={(e) => { aplicarCor(e.target.value); set({ marca: { ...c.marca, cor: e.target.value } }); }} /><span>{c.marca.cor.toUpperCase()}</span></div>}</Campo>
         <Campo rotulo="Logo" erro={erroLogo} inteiro>{(p) => <div className="barra"><Arquivo {...p} aria-label="Logo" texto={c.marca.logo ? 'Trocar imagem' : 'Escolher imagem'} accept="image/png,image/jpeg,image/webp" onChange={async (e) => { const a = e.target.files?.[0]; if (!a) return; try { const logo = await prepararLogo(a); setErroLogo(''); setC((x) => ({ ...x, marca: { ...x.marca, logo } })); } catch (x) { setErroLogo((x as Error).message); } }} />{c.marca.logo && <Botao tipo="leve" onClick={() => set({ marca: { ...c.marca, logo: null } })}>Tirar logo</Botao>}</div>}</Campo>
       </div></section>
       <section className="cartao" data-aba="campos" hidden={aba !== 'campos'}><header className="topo menor"><h2>Campos da {c.rotulos.ordem}</h2><div className="barra sem"><Botao tipo="leve" aria-pressed={ordenar} onClick={() => setOrdenar(!ordenar)}><ArrowUpDown size={16} />{ordenar ? 'Pronto' : 'Ordenar'}</Botao><Botao tipo="leve" onClick={() => setCampo('novo')}><Plus size={16} />Criar campo</Botao></div></header>
@@ -79,9 +78,9 @@ export function Personalizar({ s, mudou }: { s: Sessao; mudou: (c: Config, revis
           <Campo rotulo="Fuso horário">{(p) => <select {...p} value={c.rastreio.fuso} onChange={(e) => ras({ fuso: e.target.value as Rastreio['fuso'] })}>{[['America/Sao_Paulo', 'Brasília'], ['America/Fortaleza', 'Fortaleza'], ['America/Bahia', 'Salvador'], ['America/Belem', 'Belém'], ['America/Manaus', 'Manaus'], ['America/Cuiaba', 'Cuiabá'], ['America/Rio_Branco', 'Rio Branco'], ['America/Noronha', 'Fernando de Noronha']].map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>}</Campo>
           {numero('Enviar posição a cada (segundos)', 'intervaloSeg', 15, 3600)}{numero('Avisar sem sinal após (minutos)', 'semSinalMin', 2, 240)}{numero('Apagar posições após (dias)', 'retencaoDias', 1, 730)}</div></>}</section>
       <section className="cartao" data-aba="nomes" hidden={aba !== 'nomes'}><h2>Nomes usados no sistema</h2><div className="grade tres">{rot('ordem', 'Ordem (singular)')}{rot('ordens', 'Ordem (plural)')}{rot('tecnico', 'Profissional (singular)')}{rot('tecnicos', 'Profissional (plural)')}{rot('cliente', 'Cliente (singular)')}{rot('clientes', 'Cliente (plural)')}
-        {STATUS.map((k) => <Campo key={k} rotulo={`Situação: ${s.config.rotulos.status[k]}`}>{(p) => <input {...p} required maxLength={30} value={c.rotulos.status[k]} onChange={(e) => set({ rotulos: { ...c.rotulos, status: { ...c.rotulos.status, [k]: e.target.value } } })} />}</Campo>)}</div></section>
+        {STATUS.map((k) => <Campo key={k} rotulo={`Situação: ${inicial.rotulos.status[k]}`}>{(p) => <input {...p} required maxLength={30} value={c.rotulos.status[k]} onChange={(e) => set({ rotulos: { ...c.rotulos, status: { ...c.rotulos.status, [k]: e.target.value } } })} />}</Campo>)}</div></section>
       {erro && <Alerta>{erro.message}</Alerta>}
-      {alterado && <div className="salvar"><span role="status">Há mudanças para salvar</span><Botao tipo="leve" onClick={() => { setC(s.config); aplicarCor(s.config.marca.cor); }}>Desfazer</Botao><Botao type="submit" ocupado={ocupado}>Salvar</Botao></div>}
+      {alterado && <div className="salvar"><span role="status">Há mudanças para salvar</span><Botao tipo="leve" onClick={() => { setC(inicial); aplicarCor(inicial.marca.cor); }}>Desfazer</Botao><Botao type="submit" ocupado={ocupado}>Salvar</Botao></div>}
       {campo && <FormCampo atual={campo === 'novo' ? undefined : campo} config={c} aoFechar={() => setCampo(null)} salvar={(n) => { set({ campos: campo === 'novo' ? [...c.campos, n] : c.campos.map((x) => x.chave === n.chave ? n : x) }); setCampo(null); }} />}
     </form>
   );

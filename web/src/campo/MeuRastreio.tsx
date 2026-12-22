@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CalendarClock, EyeOff, Trash2 } from 'lucide-react';
-import { api, dataHora, useDados } from '../api.ts';
+import { api, quandoFoi, useDados } from '../api.ts';
 import { Alerta, Botao, Carregando, Falhou, useEnvio } from '../ui.tsx';
 
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -32,7 +32,7 @@ export function MeuRastreio() {
       <p role="status" className={d.aparelho?.ultimo_sinal_em ? 'aviso bom' : 'aviso'}>{d.aparelho?.ultimo_sinal_em ? 'Pronto: o primeiro sinal chegou.' : 'Esperando o primeiro sinal deste celular.'}</p>
       <details><summary>Preencher à mão</summary><dl><div><dt>Endereço do servidor</dt><dd>{novo.servidor}</dd></div><div><dt>Identificador</dt><dd>{novo.credencial}</dd></div><div><dt>Intervalo</dt><dd>{novo.intervalo} segundos</dd></div></dl></details>
       <div className="acoes"><Botao tipo="leve" onClick={() => setNovo(null)}>Fechar</Botao></div></section>
-    : d.aparelho ? <section className="cartao"><h2>{FRASE[d.situacao]}</h2>{regra}<p className="sub">{d.aparelho.ultimo_sinal_em ? `Último sinal: ${dataHora(d.aparelho.ultimo_sinal_em)}.` : 'Nenhum sinal recebido ainda. Confira se o rastreamento está ligado no Traccar Client.'}</p>
+    : d.aparelho ? <section className="cartao"><h2 className={`situacao${['expediente', 'extra'].includes(d.situacao) ? ' viva' : ''}`}>{FRASE[d.situacao]}</h2>{regra}<p className="sub">{d.aparelho.ultimo_sinal_em ? `Último sinal: ${quandoFoi(d.aparelho.ultimo_sinal_em)}.` : 'Nenhum sinal recebido ainda. Confira se o rastreamento está ligado no Traccar Client.'}</p>
       {ajuste.erro && <Alerta>{ajuste.erro.message}</Alerta>}
       <div className="barra">{d.ajuste ? <Botao onClick={() => agir('encerrar')}>{d.situacao === 'pausa' ? 'Retomar rastreio' : 'Encerrar hora extra'}</Botao> : null}{['expediente', 'extra'].includes(d.situacao) && <Botao tipo="leve" onClick={() => agir('pausar')}>Pausar rastreio</Botao>}{d.situacao === 'fora' && <Botao tipo="leve" onClick={() => agir('extra')}>Iniciar hora extra</Botao>}</div>
       <details><summary>Trocar de celular ou configurar de novo</summary><p className="sub">O aparelho anterior para de funcionar.</p><Botao tipo="leve" ocupado={conectar.ocupado} onClick={() => conectar.submeter()}>Conectar este celular</Botao></details>{conectar.erro && <Alerta>{conectar.erro.message}</Alerta>}</section>

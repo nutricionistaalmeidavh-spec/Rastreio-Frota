@@ -5,3 +5,6 @@ wrangler.gerado.json
 .wrangler/
 .dev.vars
 test-results/
+# Dados de clientes só entram no repositório quando ele for privado: apague as duas linhas abaixo nesse dia.
+clientes/*
+!clientes/demo

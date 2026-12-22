@@ -47,6 +47,16 @@ export function useAtraso<T>(v: T, ms = 300) {
 export { navegar, useCaminho, useGuardado, useVigia, voltarPara } from './rota.ts';
 
 export const dataHora = (iso?: string | null) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+/** Data como a pessoa fala, para o meio da frase: "hoje, 10:00", "amanhã, 08:00", "qui, 24/12, 14:00". Em PDF e planilha vale a data completa (dataHora). */
+export const quandoFoi = (iso?: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso), h = new Date(), dias = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(h.getFullYear(), h.getMonth(), h.getDate()).getTime()) / 864e5);
+  const dia = dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : dias === -1 ? 'ontem' : Math.abs(dias) < 7 ? `${d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}, ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}` : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', ...(d.getFullYear() === h.getFullYear() ? {} : { year: '2-digit' }) });
+  return `${dia}, ${hora(iso)}`;
+};
+/** A mesma data quando ela abre a linha. */
+export const dataFalada = (iso?: string | null) => quandoFoi(iso).replace(/^\p{L}/u, (x) => x.toUpperCase());
+export const intervalo = (a: string, b: string) => `${dataFalada(a)} às ${new Date(a).toDateString() === new Date(b).toDateString() ? hora(b) : quandoFoi(b)}`;
 export const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 /** Valor para <input type="datetime-local">, no fuso do aparelho. */
 export const paraCampo = (iso?: string | null) => { if (!iso) return ''; const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16); };

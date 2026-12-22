@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { STATUS, type Config, type Status } from '../../core/config.ts';
 import { encerrada, proximosStatus, statusPelaAgenda, validarDados, type Dados } from '../../core/ordens.ts';
-import { ABERTAS, agora, auditar, corpo, curinga, Falha, fatiar, id, lerConfig, opcional, semAcento, tamanhoPagina, soAdmin, type C, type Ctx, type Usuario } from '../base.ts';
+import { ABERTAS, ESPERANDO, agora, auditar, corpo, curinga, Falha, fatiar, id, lerConfig, opcional, semAcento, tamanhoPagina, soAdmin, type C, type Ctx, type Usuario } from '../base.ts';
 
 const instante = z.iso.datetime({ message: 'Data inválida' }).transform((v) => new Date(v).toISOString());
 const ordem = z.object({
@@ -109,7 +109,7 @@ const MUDOU = 'Outra pessoa alterou esta ordem agora há pouco. Abra de novo par
 export const ordens = new Hono<Ctx>()
   .get('/ordens', async (c) => {
     const n = tamanhoPagina(c), [onde0, args] = alcance(c.get('usuario')), onde = [onde0], q = c.req.query('busca')?.trim(), s = c.req.query('status'), antes = Number(c.req.query('depois')) || 0;
-    if (s === 'abertas' || s === 'atrasadas') { onde.push(`o.status IN ${ABERTAS}`); if (s === 'atrasadas') { onde.push('o.fim_previsto < ?'); args.push(agora()); } }
+    if (s === 'abertas' || s === 'atrasadas') { onde.push(`o.status IN ${s === 'atrasadas' ? ESPERANDO : ABERTAS}`); if (s === 'atrasadas') { onde.push('o.fim_previsto < ?'); args.push(agora()); } }
     else if ((STATUS as readonly string[]).includes(s ?? '')) { onde.push('o.status = ?'); args.push(s!); }
     let de = '', ordem = 'o.numero';
     if (q) {
@@ -139,7 +139,7 @@ export const ordens = new Hono<Ctx>()
   })
   .get('/resumo', async (c) => {
     const [onde, args] = alcance(c.get('usuario'));
-    const r = await c.env.DB.prepare(`SELECT o.status, COUNT(*) n, SUM(CASE WHEN o.fim_previsto < ? THEN 1 ELSE 0 END) atrasadas FROM ordens o
+    const r = await c.env.DB.prepare(`SELECT o.status, COUNT(*) n, SUM(CASE WHEN o.fim_previsto < ? AND o.status <> 'em_atendimento' THEN 1 ELSE 0 END) atrasadas FROM ordens o
       WHERE ${onde} AND o.status IN ${ABERTAS} GROUP BY o.status`).bind(agora(), ...args).all<any>();
     return c.json({ porStatus: Object.fromEntries(r.results.map((x) => [x.status, x.n])), atrasadas: r.results.reduce((s, x) => s + x.atrasadas, 0) });
   })

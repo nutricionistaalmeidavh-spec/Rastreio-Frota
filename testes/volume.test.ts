@@ -76,8 +76,8 @@ test('cada tela lê pouco, mesmo com três anos de dados', { timeout: 300_000 },
     await ver('Central: 1ª vez no dia', 80000, '/central'); await ver('Central: demais', 40, '/central');
     const campo = await ver('técnico: 1ª vez', 600, '/campo', 'tec'); assert.ok(campo.ordens.length > 5);
     const de = await ver('técnico: nada mudou', 600, `/campo?config=${campo.marcaConfig}&ordens=${campo.marcaOrdens}`, 'tec'); assert.equal(de.ordens, undefined);
-    const cookie = { cookie: '__Host-sessao=adm', origin: `http://localhost:${porta}`, 'content-type': 'application/json' }, eu = await (await fetch(`${base}/eu`, { headers: cookie })).json() as any, { nicho: _n, ...c } = eu.config;
-    await fetch(`${base}/config`, { method: 'PUT', headers: cookie, body: JSON.stringify({ revisao: eu.revisaoConfig, config: { ...c, rastreio: { ...c.rastreio, dias: [0, 1, 2, 3, 4, 5, 6], inicio: '00:00', fim: '23:59' } } }) });
+    const cookie = { cookie: '__Host-sessao=adm', origin: `http://localhost:${porta}`, 'content-type': 'application/json' }, eu = await (await fetch(`${base}/eu`, { headers: cookie })).json() as any;
+    await fetch(`${base}/expediente`, { method: 'PUT', headers: cookie, body: JSON.stringify({ revisao: eu.revisaoConfig, dias: [0, 1, 2, 3, 4, 5, 6], inicio: '00:00', fim: '23:59' }) });
     const gps = async (n: number) => { const r = await fetch(`${base}/gps`, { method: 'POST', body: new URLSearchParams({ id: CEL, timestamp: String(Math.floor(Date.now() / 1000) + n), lat: '-21.1', lon: '-47.8' }) }); assert.equal(r.status, 200); return Number(r.headers.get('x-gravadas')); };
     await gps(1); assert.equal(await gps(2), 1, 'cada posição grava uma linha só');
     console.table(linhas); console.log(`banco: ${(bytes / 1e6).toFixed(0)} MB`); assert.deepEqual(estouros, []);
