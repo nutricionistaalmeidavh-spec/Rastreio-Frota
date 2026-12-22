@@ -4,10 +4,10 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/overpass';
 import '../web/src/estilo.css';
 import './montador.css';
-import { ArrowLeft, ExternalLink, Plus } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import { camposDoTipo, checklistDoTipo, type Config } from '../core/config.ts';
 import { navegar, useCaminho } from '../web/src/rota.ts';
-import { Alerta, aplicarCor, Botao, Campo, Carregando, Dialogo, Falhou, feito, Feitos, Marca, Percurso, Seta, useEnvio, Vazio } from '../web/src/ui.tsx';
+import { Alerta, aplicarCor, Botao, Campo, Carregando, Dialogo, Falhou, Feitos, Marca, Percurso, Seta, useEnvio, Vazio } from '../web/src/ui.tsx';
 import { BASE, dados, type Ficha, type Lista as TLista } from './dados.ts';
 import { Personalizar } from './Personalizar.tsx';
 import { Publicar } from './Publicar.tsx';
@@ -15,7 +15,6 @@ import { Publicar } from './Publicar.tsx';
 const NICHOS: Record<string, string> = { cftv: 'Câmeras e segurança', frete: 'Fretes' }, nicho = (n: string) => NICHOS[n] ?? n;
 const SITUACAO = { rascunho: 'não publicado', mudou: 'mudanças a publicar', versao_nova: 'versão nova disponível', em_dia: 'em dia' };
 const identificador = (nome: string) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '');
-const PERMISSOES = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(JSON.stringify([{ key: 'workers_scripts', type: 'edit' }, { key: 'd1', type: 'edit' }, { key: 'workers_r2', type: 'edit' }, { key: 'account_settings', type: 'read' }]))}&accountId=*&zoneId=all&name=${encodeURIComponent('Montador ArtiSys Campo')}`;
 
 function Novo({ l, aoFechar }: { l: TLista; aoFechar: () => void }) {
   const [f, setF] = useState({ nome: '', nicho: l.nichos[0] ?? '', plano: l.planos[0] ?? '', contato: '' });
@@ -28,25 +27,15 @@ function Novo({ l, aoFechar }: { l: TLista; aoFechar: () => void }) {
     {erro && <Alerta>{erro.message}</Alerta>}<div className="acoes fixas"><Botao tipo="leve" onClick={aoFechar}>Voltar</Botao><Botao type="submit" ocupado={ocupado}>Criar e definir</Botao></div></form></Dialogo>;
 }
 
-function Ligar({ pronto }: { pronto: () => void }) {
-  const [token, setToken] = useState('');
-  const { ocupado, erro, submeter } = useEnvio(async () => { const { contas } = await dados('/acesso', 'PUT', { token }); setToken(''); feito(`Ligado: ${contas} ${contas === 1 ? 'conta' : 'contas'}`); pronto(); });
-  return <section className="cartao ligar"><h2>Ligue o montador à Cloudflare</h2><p>Só na primeira vez. É com esse acesso que o botão Publicar instala o sistema na conta de cada cliente.</p>
-    <ol className="passos"><li>Abra a página da Cloudflare. As permissões já vêm marcadas.</li><li>Toque em <strong>Continue to summary</strong> e <strong>Create Token</strong>.</li><li>Copie o código e cole aqui.</li></ol>
-    <div className="barra"><a className="btn leve" href={PERMISSOES} target="_blank" rel="noreferrer"><ExternalLink size={16} aria-hidden />Abrir Cloudflare</a></div>
-    <form className="form" onSubmit={submeter}><Campo rotulo="Código de acesso da Cloudflare" dica="Fica cifrado e não aparece de novo.">{(p) => <input {...p} type="password" autoComplete="off" required value={token} onChange={(e) => setToken(e.target.value)} />}</Campo>{erro && <Alerta>{erro.message}</Alerta>}<div className="barra"><Botao type="submit" ocupado={ocupado}>Ligar</Botao></div></form></section>;
-}
-
 function Lista() {
   const [l, setL] = useState<TLista | null>(null), [erro, setErro] = useState(''), [novo, setNovo] = useState(false);
   const abrir = () => { setErro(''); dados<TLista>('/clientes').then(setL, (e) => setErro(e.message)); }; useEffect(() => { aplicarCor('#f5b301'); abrir(); }, []);
-  const desligar = async () => { if (window.confirm('Desligar da Cloudflare? Os sistemas dos clientes continuam funcionando, mas você não publica até ligar de novo.')) { await dados('/acesso', 'DELETE').catch((e) => setErro(e.message)); abrir(); } };
+  const desligar = async () => { if (window.confirm('Desligar? Os sistemas continuam funcionando, mas você não publica nas contas dos clientes até ligar de novo.')) { await dados('/acesso', 'DELETE').catch((e) => setErro(e.message)); abrir(); } };
   if (erro) return <Falhou erro={erro} tentar={abrir} />; if (!l) return <Carregando />;
   return <><a className="link voltar" href="/#owner"><ArrowLeft size={17} aria-hidden />Painel de licenças</a>
     <header className="topo"><div><h1>Clientes do Campo</h1><p className="sub">Defina o que foi combinado e publique.</p></div><Botao onClick={() => setNovo(true)}><Plus size={18} aria-hidden />Montar novo cliente</Botao></header>
-    {!l.ligado_em && <Ligar pronto={abrir} />}
     {l.clientes.length ? <div className="lista">{l.clientes.map((c) => <button key={c.id} className="linha simples gente" onClick={() => navegar(`${BASE}/cliente/${c.id}`)}><span className="amostra" style={{ background: c.cor }} aria-hidden /><span className="quem"><strong>{c.nome}</strong><small>{nicho(c.nicho)}, {SITUACAO[c.situacao]}</small></span><Seta /></button>)}</div> : <Vazio titulo="Nenhum cliente ainda" />}
-    {l.ligado_em && <p className="sub">Ligado à Cloudflare. <button className="link" onClick={() => void desligar()}>Desligar</button></p>}
+    {l.ligado_em && <p className="sub">Ligado às contas de clientes na Cloudflare. <button className="link" onClick={() => void desligar()}>Desligar</button></p>}
     {novo && <Novo l={l} aoFechar={() => setNovo(false)} />}</>;
 }
 
@@ -71,7 +60,7 @@ function Cliente({ id }: { id: string }) {
   if (erro) return <Falhou erro={erro} tentar={abrir} />; if (!d || !c) return <Carregando />;
   return <><button className="link voltar" onClick={() => navegar(BASE)}><ArrowLeft size={17} aria-hidden />Clientes</button>
     <div className="montagem"><div className="pilha"><Personalizar inicial={d.config} titulo={d.nome} mudou={setC} salvar={async (config) => { const x = await dados<Ficha>(`/clientes/${id}`, 'PUT', { config, revisao: d.revisao }); setD(x); return x.config; }} />
-      <Publicar f={d} pendente={JSON.stringify(c) !== JSON.stringify(d.config)} mudou={async () => { await buscar(); }} />{!d.publicado_em && !d.conta_id && <div><button className="link" onClick={() => void apagar()}>Apagar este cliente</button></div>}</div><Previa c={c} /></div></>;
+      <Publicar f={d} pendente={JSON.stringify(c) !== JSON.stringify(d.config)} mudou={async () => { await buscar(); }} />{!d.publicado_em && !d.conta_id && !d.fila && <div><button className="link" onClick={() => void apagar()}>Apagar este cliente</button></div>}</div><Previa c={c} /></div></>;
 }
 
 function Montador() {

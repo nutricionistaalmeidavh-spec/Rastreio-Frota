@@ -9,9 +9,9 @@ import { aplicarPersonalizacao, configSchema, personalizacaoSchema } from '../co
 import { diferenca, juntar } from '../core/juntar.ts';
 import { Nuvem } from './cloudflare.ts';
 import { Falha } from './falha.ts';
-import { executar, lerPacote, PASSOS, trocarCodigo, type Cliente } from './publicar.ts';
+import { codigo, executar, lerPacote, PASSOS, trocarCodigo, type Cliente } from './publicar.ts';
 
-type Env = { DB: D1Database; ASSETS: Fetcher; CHAVE_COFRE?: string; CLOUDFLARE_API?: string };
+type Env = { DB: D1Database; ASSETS: Fetcher; CHAVE_COFRE?: string; CLOUDFLARE_API?: string; GATILHO_INSTALADOR?: string };
 const NICHOS: Record<string, any> = { cftv, frete }, BASE = '/api/owner/campo/montador', PLANOS = ['Essencial', 'Profissional', 'Empresarial', 'Demonstração'] as const;
 const app = new Hono<{ Bindings: Env }>().basePath(BASE);
 type C = { env: Env };
@@ -27,7 +27,7 @@ app.use('/dados/*', bodyLimit({ maxSize: 900_000, onError: () => { throw new Fal
 const ler = async (c: C, id: string) => { const r = await c.env.DB.prepare('SELECT * FROM clientes WHERE id = ?').bind(id).first<Cliente>(); if (!r) throw new Falha(404, 'Cliente não encontrado.'); return r; };
 const base = (nicho: string) => { const n = Object.hasOwn(NICHOS, nicho) && NICHOS[nicho]; if (!n) throw new Falha(400, 'Ramo inválido.'); return n; };
 const montar = (r: Cliente) => configSchema.parse(juntar(base(r.nicho), JSON.parse(r.ajustes)));
-const resumo = (r: Cliente, versao: string) => ({ id: r.id, nicho: r.nicho, nome: r.nome, plano: r.plano, contato: r.contato, conta_id: r.conta_id, conta_nome: r.conta_nome, url: r.url, versao: r.versao, publicado_em: r.publicado_em, com_fotos: !!r.com_fotos, instalacao_id: r.instalacao_id,
+const resumo = (r: Cliente, versao: string) => ({ id: r.id, nicho: r.nicho, nome: r.nome, plano: r.plano, contato: r.contato, conta_id: r.conta_id, conta_nome: r.conta_nome, url: r.url, versao: r.versao, publicado_em: r.publicado_em, com_fotos: !!r.com_fotos, instalacao_id: r.instalacao_id, modo: r.modo, fila: r.fila, pedido_em: r.pedido_em, etapa: r.etapa, falha: r.falha, codigo: r.fila ? null : r.publicado_em ? r.codigo : null,
   situacao: !r.publicado_em ? 'rascunho' : r.publicada_revisao !== r.revisao ? 'mudou' : r.versao !== versao ? 'versao_nova' : 'em_dia' });
 
 // Cofre: AES-GCM, com a chave só em segredo do Worker.
@@ -62,20 +62,44 @@ app.put('/dados/clientes/:id', async (c) => {
 app.put('/dados/clientes/:id/destino', async (c) => {
   const d = z.object({ conta_id: z.string().regex(/^[0-9a-f]{32}$/) }).parse(await c.req.json()), r = await ler(c, c.req.param('id'));
   if (r.publicado_em && r.conta_id !== d.conta_id) throw new Falha(409, 'Este cliente já está publicado em outra conta.');
+  if (r.modo !== 'cliente') throw new Falha(409, 'Este cliente fica na conta da ArtiSys.');
   const x = (await contas(await nuvem(c))).find((k) => k.id === d.conta_id); if (!x) throw new Falha(400, 'Essa conta não aparece mais no seu acesso.');
   await c.env.DB.prepare('UPDATE clientes SET conta_id = ?, conta_nome = ?, d1_id = CASE WHEN conta_id = ? THEN d1_id ELSE NULL END WHERE id = ?').bind(x.id, x.nome, x.id, r.id).run(); return c.json({ ok: true });
 });
 app.put('/dados/clientes/:id/instalacao', async (c) => { const d = z.object({ instalacao_id: z.string().regex(/^[0-9a-f]{32}$/) }).parse(await c.req.json()), r = await ler(c, c.req.param('id')); await c.env.DB.prepare('UPDATE clientes SET instalacao_id = ? WHERE id = ?').bind(d.instalacao_id, r.id).run(); return c.json({ ok: true }); });
-app.delete('/dados/clientes/:id', async (c) => { const r = await c.env.DB.prepare('DELETE FROM clientes WHERE id = ? AND publicado_em IS NULL AND d1_id IS NULL').bind(c.req.param('id')).run(); if (!r.meta.changes) throw new Falha(409, 'Só dá para apagar quem ainda não começou a ser publicado.'); return c.json({ ok: true }); });
+app.put('/dados/clientes/:id/modo', async (c) => {
+  const { modo } = z.object({ modo: z.enum(['artisys', 'cliente']) }).parse(await c.req.json()), r = await ler(c, c.req.param('id'));
+  if (r.modo !== modo && (r.publicado_em || r.fila || r.d1_id)) throw new Falha(409, 'A instalação já começou. O lugar não muda mais por aqui.');
+  await c.env.DB.prepare('UPDATE clientes SET modo = ?, conta_id = NULL, conta_nome = NULL WHERE id = ?').bind(modo, r.id).run(); return c.json({ ok: true });
+});
+const DEMOROU = 12 * 60e3;
+app.post('/dados/clientes/:id/instalar', async (c) => {
+  const d = z.object({ revisao: z.number().int(), chave: z.string().regex(/^campo_[0-9a-f]{32}_[0-9a-f]{48}$/).optional(), novoCodigo: z.boolean().default(false) }).parse(await c.req.json()), r = await ler(c, c.req.param('id'));
+  if (r.modo !== 'artisys') throw new Falha(409, 'Este cliente fica na conta dele.');
+  if (!c.env.GATILHO_INSTALADOR) throw new Falha(409, 'O instalador ainda não foi ligado.');
+  if (d.novoCodigo && await jaEntrou(r)) throw new Falha(409, 'O cliente já criou a conta. O código não é mais necessário.');
+  const t = new Date(), novo = d.novoCodigo || (!r.publicado_em && !r.codigo) ? codigo() : r.codigo;
+  const g = await c.env.DB.prepare("UPDATE clientes SET fila = 'pedido', pedido_em = ?1, pedido_revisao = revisao, etapa = 0, falha = NULL, codigo = ?2, chave = COALESCE(?3, chave) WHERE id = ?4 AND revisao = ?5 AND (fila IS NULL OR pedido_em < ?6)").bind(t.toISOString(), novo, d.chave ?? null, r.id, d.revisao, new Date(t.getTime() - DEMOROU).toISOString()).run();
+  if (!g.meta.changes) throw new Falha(409, r.revisao !== d.revisao ? 'Este cliente mudou em outra janela. Recarregue a página.' : 'Já há uma instalação em andamento.');
+  const x = await fetch(c.env.GATILHO_INSTALADOR, { method: 'POST', signal: AbortSignal.timeout(15_000) }).then((y) => y.json() as any).catch(() => null);
+  if (!x?.success) { await c.env.DB.prepare("UPDATE clientes SET fila = NULL WHERE id = ? AND fila = 'pedido'").bind(r.id).run(); throw new Falha(502, 'Não consegui acionar o instalador. Tente de novo em instantes.'); }
+  return c.json({ ok: true }, 202);
+});
+const jaEntrou = async (r: Cliente) => !!r.url && (await fetch(`${r.url}/api/inicio`, { signal: AbortSignal.timeout(8_000) }).then((x) => x.json() as any).catch(() => null))?.primeiroAcesso === false;
+app.delete('/dados/clientes/:id', async (c) => { const r = await c.env.DB.prepare('DELETE FROM clientes WHERE id = ? AND publicado_em IS NULL AND d1_id IS NULL AND fila IS NULL').bind(c.req.param('id')).run(); if (!r.meta.changes) throw new Falha(409, 'Só dá para apagar quem ainda não começou a ser publicado.'); return c.json({ ok: true }); });
 app.post('/dados/clientes/:id/publicar/:passo', async (c) => {
   const passo = z.enum(PASSOS).parse(c.req.param('passo')), extra = z.object({ revisao: z.number().int(), chave: z.string().regex(/^campo_[0-9a-f]{32}_[0-9a-f]{48}$/).optional() }).parse(await c.req.json()), r = await ler(c, c.req.param('id'));
+  if (r.modo !== 'cliente') throw new Falha(409, 'Este cliente fica na conta da ArtiSys.');
   if (r.revisao !== extra.revisao) throw new Falha(409, 'Este cliente mudou durante a publicação. Publique de novo.');
   const x = await executar(passo, c.env, await nuvem(c), r, montar(r), extra);
   if (passo === 'ativar') await c.env.DB.prepare('UPDATE clientes SET publicada_revisao = ? WHERE id = ?').bind(extra.revisao, r.id).run();
   return c.json(x);
 });
 app.post('/dados/clientes/:id/codigo', async (c) => c.json({ codigo: await trocarCodigo(await nuvem(c), await ler(c, c.req.param('id'))) }));
-app.get('/dados/clientes/:id/no-ar', async (c) => { const r = await ler(c, c.req.param('id')); const x = r.url && await fetch(`${r.url}/api/saude`, { signal: AbortSignal.timeout(10_000), redirect: 'manual' }).then((y) => y.json() as any).catch(() => null); return c.json({ ok: x?.ok === true && x?.configurado === true }); });
+app.get('/dados/clientes/:id/no-ar', async (c) => { const r = await ler(c, c.req.param('id')); const x = r.url && await fetch(`${r.url}/api/saude`, { signal: AbortSignal.timeout(10_000), redirect: 'manual' }).then((y) => y.json() as any).catch(() => null); 
+  // Quem já criou a conta não precisa mais do código: some do painel.
+  if (r.codigo && !r.fila && await jaEntrou(r)) await c.env.DB.prepare('UPDATE clientes SET codigo = NULL WHERE id = ?').bind(r.id).run();
+  return c.json({ ok: x?.ok === true && x?.configurado === true }); });
 
 const contas = async (n: Nuvem) => (await n.pedir<any[]>('listar as contas', 'GET', '/accounts?per_page=50')).map((x) => ({ id: x.id as string, nome: x.name as string }));
 app.get('/dados/contas', async (c) => c.json(await contas(await nuvem(c))));

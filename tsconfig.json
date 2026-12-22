@@ -5,5 +5,5 @@
     "strict": true, "skipLibCheck": true, "noEmit": true, "resolveJsonModule": true,
     "allowImportingTsExtensions": true, "noUnusedLocals": true, "erasableSyntaxOnly": true
   },
-  "include": ["core", "api", "web/src", "montador", "central", "testes"]
+  "include": ["core", "api", "web/src", "montador", "central", "scripts/instalar.ts", "testes"]
 }

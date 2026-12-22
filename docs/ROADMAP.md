@@ -51,7 +51,7 @@ Fica dentro da Central ArtiSys do Obra na Mão, na seção **Campo e Rastreio**,
 - [x] Explicações no ⓘ, movimento curto, confirmação ao concluir ações
 - [x] Busca de clientes por índice de texto e meses fechados guardados no relatório, refeitos quando uma ordem muda
 - [x] Acabamento: andamento da ordem como percurso, agenda por hora com a marca de agora, datas faladas, tela de entrada própria e troca de tela animada
-- [x] Montador no painel de licenças: define e publica cada cliente na conta Cloudflare dele, sem terminal
+- [x] Montador no painel de licenças: define e publica cada cliente na Cloudflare da ArtiSys (ou na do cliente), sem terminal
 - [ ] Primeira publicação real em uma conta de cliente
 - [x] Montador: a ArtiSys define cada cliente antes de publicar, com prévia. Personalizar saiu do sistema instalado, e o cliente ajusta apenas o expediente
 - [x] Amarelo como cor padrão
