@@ -43,12 +43,7 @@ test('da primeira conta à OS concluída', { timeout: 300_000 }, async () => {
     await b('Salvar mesmo assim').click(); await p.getByText('OS #2').waitFor();
     await p.getByRole('link', { name: 'Agenda' }).click(); await p.locator('.evento:visible').first().waitFor(); assert.equal(await p.locator('.evento:visible').count(), 2); await foto('05-agenda');
 
-    // Personalizar é da ArtiSys: não aparece para o cliente, só para quem entra pelo link que ele autorizou.
-    assert.equal(await p.getByRole('link', { name: 'Personalizar' }).count(), 0); await p.goto(`${s.base}/personalizar`); await p.getByText('Página não encontrada').waitFor();
-    await p.goto(`${s.base}/dados`); await b('Autorizar').click(); const entrada = await p.locator('pre').innerText(), ca = await nav.newContext({ locale: 'pt-BR' }), a = await ca.newPage(), ba = (n: string) => a.getByRole('button', { name: n, exact: true }); a.setDefaultTimeout(15_000); await a.goto(entrada); await a.getByText('Acesso de suporte ArtiSys').waitFor();
-    await a.getByRole('link', { name: 'Personalizar' }).click(); await a.getByLabel('Nome da empresa').fill('Aurora Segurança'); await a.getByLabel('Cor principal').fill('#f2b705');
-    await a.getByRole('tab', { name: 'Campos' }).click(); await ba('Criar campo').click(); await a.getByLabel('Nome do campo').fill('Altura da instalação'); await ba('Pronto').click(); await a.screenshot({ path: `${PASTA}/06-personalizar.png`, fullPage: true }); await ba('Salvar').click(); await a.getByText('Personalização salva').waitFor();
-    await ca.close(); await b('Encerrar acesso agora').click(); await b('Autorizar').waitFor(); await p.goto(s.base); await p.getByText('Aurora Segurança').first().waitFor();
+    assert.equal(await p.getByRole('link', { name: 'Personalizar' }).count(), 0);
     await p.getByRole('link', { name: 'Clientes' }).click(); await b(/Mercado Aurora/).click(); await p.getByText('Rua das Palmeiras, 120').waitFor(); await b('Fechar').click();
 
     // Técnico no celular.

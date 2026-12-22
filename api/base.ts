@@ -52,10 +52,7 @@ export const auditar = (c: C, acao: string, alvo: string | null) =>
 
 export async function lerConfig(db: D1Database): Promise<{ config: Config; revisao: number }> {
   const linha = await db.prepare('SELECT json, revisao FROM personalizacao WHERE id = 1').first<{ json: string; revisao: number }>();
-  if (!linha) return { config: configSchema.parse(arquivo), revisao: 0 };
-  // O expediente mora à parte: quando o cliente muda o horário, o resto continua vindo dos arquivos ou da última personalização.
-  const { expediente, ...x } = JSON.parse(linha.json), junto = { ...arquivo, ...x, nicho: arquivo.nicho };
-  return { config: configSchema.parse({ ...junto, rastreio: { ...junto.rastreio, ...expediente } }), revisao: linha.revisao };
+  return { config: configSchema.parse({ ...arquivo, rastreio: { ...arquivo.rastreio, ...(linha && JSON.parse(linha.json).expediente) } }), revisao: linha?.revisao ?? 0 };
 }
 
 /** O ícone só interessa ao celular na instalação e tem rota própria: não vai junto com a configuração. */

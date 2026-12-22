@@ -7,8 +7,8 @@ import { agora, auditar, corpo, Falha, soAdmin, type C, type Ctx, type Env } fro
 import { aleatorio, sha256 } from '../seguranca.ts';
 
 /** Lê só a parte do rastreio: esta rota roda a cada posição e não pode carregar logo e campos. */
-const lerRastreio = (json: string | null | undefined): Rastreio => { const { r, e } = json ? JSON.parse(json) : {} as any; return rastreioSchema.parse({ ...(r ?? arquivo.rastreio), ...e }); };
-const SO_RASTREIO = "SELECT json_object('r', json_extract(json, '$.rastreio'), 'e', json_extract(json, '$.expediente')) r FROM personalizacao WHERE id = 1";
+const lerRastreio = (json: string | null | undefined): Rastreio => rastreioSchema.parse({ ...arquivo.rastreio, ...(json ? JSON.parse(json) : {}) });
+const SO_RASTREIO = "SELECT json_extract(json, '$.expediente') r FROM personalizacao WHERE id = 1";
 const ajustesDesde = (db: D1Database, usuario: string, desde: string) => db.prepare('SELECT tipo, inicio, fim FROM jornadas WHERE usuario_id = ? AND inicio > ?').bind(usuario, desde);
 const antes = (ms: number, base = Date.now()) => new Date(base - ms).toISOString();
 

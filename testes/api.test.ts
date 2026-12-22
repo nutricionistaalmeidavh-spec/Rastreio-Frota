@@ -6,7 +6,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { derivarSenha } from '../core/senha.ts';
-import { CODIGO, cliente, subir, suporte } from './apoio.ts';
+import { CODIGO, cliente, republicar, subir } from './apoio.ts';
 
 let s: Awaited<ReturnType<typeof subir>>, adm: ReturnType<typeof cliente>, tec: ReturnType<typeof cliente>, outro: ReturnType<typeof cliente>;
 const u = () => crypto.randomUUID();
@@ -121,7 +121,7 @@ test('técnico só vê o que é dele ou da equipe', async () => {
   assert.equal((await tec.chamar('GET', `/ordens/${daEquipe.id}`)).status, 200);
   assert.equal((await outro.chamar('GET', `/ordens/${daEquipe.id}`)).status, 404);
   assert.equal((await outro.chamar('GET', `/ordens/${ids.os}`)).status, 404);
-  for (const [m, r] of [['GET', '/clientes'], ['GET', '/usuarios'], ['GET', '/responsaveis'], ['POST', '/ordens'], ['PUT', '/config'], ['PUT', '/expediente'], ['POST', '/equipes']] as const) assert.equal((await tec.chamar(m, r, m === 'GET' ? undefined : {})).status, 403, r);
+  for (const [m, r] of [['GET', '/clientes'], ['GET', '/usuarios'], ['GET', '/responsaveis'], ['POST', '/ordens'], ['PUT', '/expediente'], ['POST', '/equipes']] as const) assert.equal((await tec.chamar(m, r, m === 'GET' ? undefined : {})).status, 403, r);
 });
 
 test('duas edições ao mesmo tempo: a segunda é avisada', async () => {
@@ -143,31 +143,24 @@ test('muitas gravações no mesmo instante: tudo o que foi aceito fica gravado, 
   assert.equal(r.filter((x) => x.status === 200).length, 1); assert.equal((await adm.chamar('GET', `/ordens/${o.id}`)).corpo.historico.length, d.historico.length + 1);
 });
 
-test('personalização vale na hora, preserva respostas antigas e controla revisão', async () => {
-  const { config, revisaoConfig } = (await adm.chamar('GET', '/eu')).corpo; const { nicho: _n, ...p } = config;
-  const nova = { ...p, marca: { ...p.marca, nome: 'Empresa Teste', cor: '#aa3300' }, campos: [...p.campos.filter((c: any) => c.chave !== 'qtd_cameras'), { chave: 'senha_wifi', rotulo: 'Rede do cliente', tipo: 'texto', obrigatorio: 'criar', tipos: ['vistoria'] }] };
-  assert.equal((await adm.chamar('PUT', '/config', { revisao: revisaoConfig, config: nova })).status, 403, 'cliente não personaliza');
-  const sup = await suporte(s.base, adm);
-  assert.equal((await sup.chamar('PUT', '/config', { revisao: revisaoConfig, config: nova })).status, 200);
-  assert.equal((await sup.chamar('PUT', '/config', { revisao: revisaoConfig, config: nova })).status, 409);
-  assert.equal((await outro.chamar('GET', '/inicio')).corpo.marca.nome, 'Empresa Teste');
+test('publicar com outra configuração vale na hora e preserva respostas antigas', async () => {
+  await republicar(s.base, (c) => ({ ...c, campos: [...c.campos.map((x: any) => x.chave === 'qtd_cameras' ? { ...x, ativo: false } : x), { chave: 'senha_wifi', rotulo: 'Rede do cliente', tipo: 'texto', grupo: 'Detalhes', opcoes: [], ativo: true, obrigatorio: 'criar', tipos: ['vistoria'] }] }));
   assert.ok((await adm.chamar('POST', '/ordens', os({ tipo: 'vistoria' }))).corpo.campos['dados.senha_wifi']);
   const o = (await adm.chamar('GET', `/ordens/${ids.os}`)).corpo;
   await adm.chamar('POST', `/ordens/${ids.os}/status`, { para: 'em_atendimento', revisao: o.revisao });
   assert.equal((await adm.chamar('GET', `/ordens/${ids.os}`)).corpo.dados.qtd_cameras, 8);
-  assert.equal((await sup.chamar('PUT', '/config', { revisao: 1, config: { ...nova, marca: { ...nova.marca, logo: 'data:image/svg+xml;base64,AAAA' } } })).status, 400);
 });
 
-test('expediente é do cliente e não congela o resto da configuração', async () => {
+test('expediente é do cliente e continua valendo depois de uma nova publicação', async () => {
   const eu = async () => (await adm.chamar('GET', '/eu')).corpo, a = await eu(), novo = { dias: [5, 1, 1], inicio: '07:30', fim: '17:00' };
+  assert.equal((await adm.chamar('PUT', '/config', { revisao: a.revisaoConfig, config: a.config })).status, 404, 'nada além do expediente muda depois de instalado');
   assert.equal((await adm.chamar('PUT', '/expediente', { ...novo, fim: '06:00', revisao: a.revisaoConfig })).status, 400);
   assert.equal((await adm.chamar('PUT', '/expediente', { ...novo, revisao: a.revisaoConfig })).status, 200);
   assert.equal((await adm.chamar('PUT', '/expediente', { ...novo, revisao: a.revisaoConfig })).status, 409);
   const b = await eu(); assert.deepEqual([b.config.rastreio.dias, b.config.rastreio.inicio, b.config.rastreio.fim], [[1, 5], '07:30', '17:00']);
-  assert.deepEqual({ ...b.config, rastreio: null }, { ...a.config, rastreio: null }); assert.equal(b.config.rastreio.retencaoDias, a.config.rastreio.retencaoDias);
-  // Personalizar depois mantém o expediente que o cliente escolheu.
-  const { nicho: _n, ...p } = b.config; assert.equal((await (await suporte(s.base, adm)).chamar('PUT', '/config', { revisao: b.revisaoConfig, config: { ...p, marca: { ...p.marca, nome: 'Empresa Teste 2' } } })).status, 200);
-  const d = await eu(); assert.equal(d.config.marca.nome, 'Empresa Teste 2'); assert.equal(d.config.rastreio.inicio, '07:30');
+  assert.deepEqual({ ...b.config, rastreio: null }, { ...a.config, rastreio: null });
+  await republicar(s.base, (c) => ({ ...c, marca: { ...c.marca, cor: '#aa3300' }, rastreio: { ...c.rastreio, retencaoDias: 30 } }));
+  const d = await eu(); assert.equal(d.config.marca.cor, '#aa3300'); assert.equal(d.config.rastreio.retencaoDias, 30); assert.equal(d.config.rastreio.inicio, '07:30');
 });
 
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
@@ -182,8 +175,7 @@ test('fotos: só imagem, só quem pode ver, sem duplicar, e a conclusão cobra o
   assert.equal((await tec.enviar(r + q, PNG)).corpo.anexos.length, 1);
   const img = await tec.baixar(r); assert.equal(img.headers.get('content-type'), 'image/png'); assert.equal((await img.arrayBuffer()).byteLength, PNG.length);
   assert.equal((await outro.baixar(r)).status, 404); assert.equal((await cliente(s.base).baixar(r)).status, 401);
-  const e = (await adm.chamar('GET', '/eu')).corpo, { nicho: _n, ...p } = e.config;
-  await (await suporte(s.base, adm)).chamar('PUT', '/config', { revisao: e.revisaoConfig, config: { ...p, conclusao: { assinatura: 'obrigatoria', fotosMinimas: 2 } } });
+  await republicar(s.base, (c) => ({ ...c, conclusao: { assinatura: 'obrigatoria', fotosMinimas: 2 } }));
   const falta = await c('check_out', { dados: { servico_feito: 'ok' } }); assert.deepEqual(Object.keys(falta.corpo.campos).sort(), ['assinatura', 'fotos']);
   await tec.enviar(`/ordens/${o.id}/anexos/${u()}${q}`, PNG); await tec.enviar(`/ordens/${o.id}/anexos/${u()}?tipo=assinatura&legenda=Maria&em=${new Date().toISOString()}`, PNG);
   assert.equal((await c('check_out', { dados: { servico_feito: 'ok' } })).status, 200);

@@ -1,25 +1,14 @@
 // Junta nicho + cliente e gera a configuração do Worker. Uso: CLIENTE=demo npm run preparar
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { configSchema } from '../core/config.ts';
+import { lerCliente } from './clientes.ts';
 
-const cliente = process.env.CLIENTE || 'demo';
-if (!/^[a-z0-9-]+$/.test(cliente)) throw new Error('CLIENTE inválido');
-const ler = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
-const c = ler(`clientes/${cliente}/config.json`);
-const base = ler(`nichos/${c.nicho}.json`);
-
-// Objetos são mesclados; listas do cliente substituem as do nicho.
-const juntar = (a, b) => {
-  if (b === undefined) return a;
-  if (Array.isArray(b) || b === null || typeof b !== 'object') return b;
-  return Object.fromEntries([...new Set([...Object.keys(a ?? {}), ...Object.keys(b)])].map((k) => [k, juntar(a?.[k], b[k])]));
-};
-const config = configSchema.parse(juntar(base, c.ajustes ?? {}));
+const cliente = process.env.CLIENTE || 'demo', { arquivo: c, config } = lerCliente(cliente);
+const versao = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 const raiz = new URL('../', import.meta.url);
 mkdirSync(new URL('gerado/', raiz), { recursive: true });
 writeFileSync(new URL('gerado/config.json', raiz), JSON.stringify(config, null, 2));
-writeFileSync(new URL('gerado/versao.json', raiz), JSON.stringify({ versao: ler('package.json').version }));
+writeFileSync(new URL('gerado/versao.json', raiz), JSON.stringify({ versao }));
 const i = c.implantacao;
 writeFileSync(new URL('wrangler.gerado.json', raiz), JSON.stringify({
   name: i.worker, main: 'api/index.ts', compatibility_date: '2026-12-01',

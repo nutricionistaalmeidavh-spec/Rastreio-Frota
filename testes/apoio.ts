@@ -1,5 +1,5 @@
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { derivarSenha } from '../core/senha.ts';
@@ -8,6 +8,7 @@ export const CODIGO = 'codigo-de-teste';
 export async function subir(porta: number, op: { pasta?: string } = {}) {
   const pasta = op.pasta ?? mkdtempSync(join(tmpdir(), 'campo-'));
   writeFileSync('.dev.vars', `CODIGO_PRIMEIRO_ACESSO=${CODIGO}\nSEGREDO_SENHAS=${'x'.repeat(40)}\nCENTRAL_URL=http://localhost:8799\n`);
+  execFileSync('node', ['scripts/preparar.mjs'], { stdio: 'pipe' });
   const cfg = ['--config', 'wrangler.gerado.json', '--persist-to', pasta];
   execFileSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', ...cfg], { stdio: 'pipe', env: { ...process.env, CI: '1' } });
   const p = spawn('npx', ['wrangler', 'dev', '--port', String(porta), '--test-scheduled', '--inspector-port', String(porta + 1000), ...cfg], { stdio: 'pipe', detached: true });
@@ -18,13 +19,16 @@ export async function subir(porta: number, op: { pasta?: string } = {}) {
     if (i > 120) throw new Error(`Worker não subiu:\n${log}`);
     await new Promise((r) => setTimeout(r, 500));
   }
-  return { base, log: () => log, parar: () => { try { process.kill(-p.pid!); } catch { /* já parou */ } rmSync(pasta, { recursive: true, force: true }); } };
+  return { base, log: () => log, parar: () => { try { process.kill(-p.pid!); } catch { /* já parou */ } rmSync(pasta, { recursive: true, force: true }); execFileSync('node', ['scripts/preparar.mjs'], { stdio: 'pipe' }); } };
 }
 
-/** Sessão de suporte: é com ela que a ArtiSys personaliza. */
-export async function suporte(base: string, adm: ReturnType<typeof cliente>) {
-  const x = cliente(base), link = (await adm.chamar('POST', '/suporte', { horas: 1 })).corpo.link as string;
-  await x.chamar('POST', '/suporte/entrar', { token: link.split('#')[1] }); return x;
+/** Faz o papel de uma nova publicação: troca a configuração do cliente e espera o Worker recarregar. */
+let vez = 0;
+export async function republicar(base: string, mudar: (c: any) => any) {
+  const nome = `Empresa Teste ${++vez}`, c = mudar(JSON.parse(readFileSync('gerado/config.json', 'utf8')));
+  writeFileSync('gerado/config.json', JSON.stringify({ ...c, marca: { ...c.marca, nome } }));
+  for (let i = 0; i < 100; i++) { await new Promise((r) => setTimeout(r, 200)); try { if (((await (await fetch(`${base}/api/inicio`)).json()) as any).marca.nome === nome) return; } catch { /* recarregando */ } }
+  throw new Error('O Worker não recarregou a configuração.');
 }
 
 export function cliente(base: string) {
