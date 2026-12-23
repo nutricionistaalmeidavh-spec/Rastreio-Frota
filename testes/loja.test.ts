@@ -146,6 +146,46 @@ test('celular perdido: bloqueia só o aparelho, na hora, e a senha certa não ba
   assert.equal((await gestor.chamar('PUT', `/usuarios/${ids.dona}/aparelhos/${daDona.id}`, { bloqueado: true })).status, 403, 'quem não vê o dinheiro não mexe no aparelho da dona');
 });
 
+test('OS da loja vai para o técnico sem valores, e a execução volta inteira', async () => {
+  const T = 'rafael@exemplo.com', tec = cliente(s.base), idTec = u(); await dona.chamar('POST', '/usuarios', { id: idTec, nome: 'Rafael', email: T, perfil: 'tecnico', equipe_id: null, senha: await derivarSenha(T, S) });
+  await tec.entrar(T, S); await tec.chamar('POST', '/senha', { atual: await derivarSenha(T, S), nova: await derivarSenha(T, S2) });
+  const quando = Date.now() + 2 * 3600e3, os = (x: object = {}) => ({ id: 'L1', numero: 1042, cliente: 'Padaria Aurora', telefone: '(16) 99999-0000', endereco: 'Rua B, 20', servico: 'Instalar 2 câmeras', tipo: 'manutencao', tecnico: 'rafael', quando, rodada: 0, receber: null, conferidos: {}, pecas: [{ sku: 'cam', nome: 'Câmera', un: 'un', qtd: 2000, levadas: 0 }], ...x });
+  const rua = (lista: object[], encerradas: object[] = [], versao = ++v) => pdv('enviar', { itens: [{ chave: 'campo', versao, dados: { os: lista, encerradas } }] }), dia = async () => (await tec.chamar('GET', '/campo')).corpo.ordens as any[];
+  assert.equal((await rua([os({ preco: 100 })])).status, 200); await rua([os()]);
+  let [o, ...mais] = await dia(); assert.equal(mais.length, 0); assert.deepEqual([o.loja_numero, o.cliente, o.endereco, o.status, o.descricao, o.dados.defeito], [1042, 'Padaria Aurora', 'Rua B, 20', 'agendada', 'Instalar 2 câmeras', 'Instalar 2 câmeras']);
+  assert.ok(!JSON.stringify(o).includes('preco'), 'nada de preço'); assert.equal(o.loja.receber, null);
+  // Repetir não duplica; versão atrasada não desfaz.
+  await rua([os(), os({ id: 'L2', numero: 1043, tecnico: '' })]); await rua([os({ servico: 'velho' })], [], v - 1);
+  assert.equal((await dona.chamar('GET', '/clientes?busca=Aurora')).corpo.itens.length, 1); assert.equal((await dona.chamar('GET', '/ordens?busca=1043')).corpo.itens[0].loja_numero, 1043); assert.equal((await dia())[0].descricao, 'Instalar 2 câmeras');
+  // A loja decide cliente, agenda e cancelamento.
+  assert.equal((await dona.chamar('POST', `/ordens/${o.id}/status`, { para: 'cancelada', revisao: o.revisao })).status, 409); assert.ok(!(await dona.chamar('GET', `/ordens/${o.id}`)).corpo.proximos.includes('cancelada'));
+  // Peças retiradas, uso, sobra, peça a mais e recebimento.
+  await rua([os({ receber: 30000, pecas: [{ sku: 'cam', nome: 'Câmera', un: 'un', qtd: 2000, levadas: 2000 }] })]);
+  const c = (tipo: string, x: object = {}, idc = u()) => tec.chamar('POST', `/ordens/${o.id}/comandos`, { id: idc, tipo, em: new Date().toISOString(), ...x });
+  await c('check_in'); assert.equal((await c('salvar', { pecas: { usadas: { cam: 3000 }, extras: [] } })).status, 400);
+  const extra = { id: u(), nome: 'Fonte 12 V', qtd: 1000 }; assert.equal((await c('salvar', { dados: { servico_feito: 'Feito' }, checklist: { teste_imagem: true }, pecas: { usadas: { cam: 1000 }, extras: [extra] } })).status, 200);
+  assert.equal((await c('receber', { recebimento: { valor: 30001, forma: 'pix' } })).status, 400);
+  const rid = u(); await c('receber', { recebimento: { valor: 10000, forma: 'dinheiro' } }, rid); await c('receber', { recebimento: { valor: 10000, forma: 'dinheiro' } }, rid);
+  assert.equal((await c('receber', { recebimento: { valor: 20001, forma: 'pix' } })).status, 400, 'desconta o que já recebeu');
+  assert.equal((await c('check_out', { observacao: 'Cliente orientado' })).status, 200);
+  const volta = async (vistos: object[] = []) => (await pdv('pedidos', { respostas: [], vistos })).corpo, r = await volta(), x = r.campo.find((q: any) => q.os === 'L1');
+  assert.deepEqual(r.recursos, ['campo']); assert.ok(r.tecnicos.includes('Rafael')); assert.ok(r.tipos.some((q: any) => q.chave === 'manutencao'));
+  assert.deepEqual([x.status, x.tecnico, x.observacao, x.pecas.usadas.cam, x.pecas.extras[0].nome, x.recebimentos.length, x.recebimentos[0].valor], ['concluida', 'Rafael', 'Cliente orientado', 1000, 'Fonte 12 V', 1, 10000]);
+  assert.ok(x.respostas.some((q: any) => q.rotulo === 'Serviço realizado' && q.valor === 'Feito')); assert.ok(x.checklist.some((q: any) => q.feito));
+  assert.ok((await volta()).campo.some((q: any) => q.os === 'L1'), 'sem confirmação, vai de novo');
+  assert.equal((await volta(r.campo.map((q: any) => ({ os: q.os, seq: q.seq })))).campo.length, 0);
+  // Depois de concluir ainda dá para receber; a loja reabre com uma rodada nova.
+  assert.equal((await c('receber', { recebimento: { valor: 5000, forma: 'pix' } })).status, 200); assert.equal((await volta()).campo[0].recebimentos.length, 2);
+  await rua([os({ rodada: 1, receber: 20000, conferidos: { [rid]: true } })]); o = (await dia())[0]; assert.deepEqual([o.status, o.check_out_em, o.loja.conferidos[rid]], ['em_atendimento', null, true]);
+  await rua([], [{ id: 'L1', como: 'cancelada' }]); assert.equal((await dia()).length, 0); const f = (await dona.chamar('GET', `/ordens/${o.id}`)).corpo; assert.equal(f.status, 'cancelada'); assert.equal(f.historico[0].observacao, 'Cancelada na loja');
+  assert.equal((await dona.chamar('GET', '/ordens?busca=1043')).corpo.itens[0].status, 'cancelada', 'a loja não conhece mais');
+  // Serviço novo visto na rua.
+  const p = { id: u(), dados: { cliente: 'Mercado Sol', telefone: '', endereco: '', servico: 'Trocar câmera do portão', tecnico: 'Outro' } }; assert.equal((await tec.chamar('POST', '/campo/pedidos', p)).status, 201); await tec.chamar('POST', '/campo/pedidos', p);
+  const n = (await volta()).pedidos.filter((q: any) => q.tipo === 'os.nova'); assert.equal(n.length, 1); assert.equal(n[0].dados.tecnico, 'Rafael'); assert.equal((await dona.chamar('GET', '/loja/pedidos')).corpo.some((q: any) => q.tipo === 'os.nova'), false);
+  await pdv('pedidos', { respostas: [{ id: p.id, aceito: true, texto: 'OS 1050 criada' }] }); assert.equal((await tec.chamar('GET', '/campo/pedidos')).corpo[0].resposta, 'OS 1050 criada');
+  assert.equal((await tec.chamar('GET', '/loja')).status, 403);
+});
+
 test('trocar de computador ou desligar derruba a chave antiga e apaga a cópia', async () => {
   const velho = token; token = (await ligar()).corpo.token;
   assert.equal((await pdv('enviar', { itens: [] }, velho)).status, 401);

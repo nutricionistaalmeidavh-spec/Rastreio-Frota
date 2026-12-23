@@ -4,7 +4,7 @@ import { aplicarComando, juntarDados, type Comando, type Gps, type TipoComando }
 import { api, ErroApi } from '../api.ts';
 import { gravar, ler, lerFila, pedir, type ItemFila } from './banco.ts';
 
-export type Pacote = { em: string; usuario: { id: string; nome: string }; config: Config; comFotos: boolean; ordens: any[]; cortado?: boolean; marcaConfig?: string; marcaOrdens?: string };
+export type Pacote = { em: string; usuario: { id: string; nome: string }; config: Config; comFotos: boolean; ordens: any[]; cortado?: boolean; temLoja?: boolean; marcaConfig?: string; marcaOrdens?: string };
 type Estado = { pacote: Pacote | null; fila: ItemFila[]; situacao: 'ok' | 'enviando' | 'sem_internet'; carregado: boolean; erro: string | null };
 
 let estado: Estado = { pacote: null, fila: [], situacao: 'ok', carregado: false, erro: null }, usuario = '', rodando = false, denovo = false;
@@ -81,7 +81,7 @@ export async function comandar(o: Ordem, tipo: TipoComando, x: Partial<Comando> 
     const meus = (await pedir<ItemFila[]>(f.getAll())).filter((i) => i.usuarioId === usuario && i.ordemId === o.id), ult = meus.at(-1);
     // Preenchimento seguido vira um envio só, desde que o anterior ainda não tenha saído.
     if (tipo === 'salvar' && ult?.tipo === 'comando' && ult.estado === 'pendente' && !ult.enviando && ult.comando.tipo === 'salvar') {
-      f.put({ ...ult, comando: { ...ult.comando, em: novo.em, dados: { ...ult.comando.dados, ...novo.dados }, checklist: { ...ult.comando.checklist, ...novo.checklist } } }); return;
+      f.put({ ...ult, comando: { ...ult.comando, em: novo.em, dados: { ...ult.comando.dados, ...novo.dados }, checklist: { ...ult.comando.checklist, ...novo.checklist }, ...(novo.pecas ? { pecas: novo.pecas } : {}) } }); return;
     }
     if (tipo === 'check_out') for (const i of meus) if (i.estado === 'recusado' && i.tipo === 'comando' && i.comando.tipo === 'check_out') f.delete(i.seq!);
     f.add({ usuarioId: usuario, ordemId: o.id, numero: o.numero, estado: 'pendente', tipo: 'comando', comando: novo } satisfies ItemFila);

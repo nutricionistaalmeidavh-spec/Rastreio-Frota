@@ -27,6 +27,9 @@
 - Em **Equipe**, marque quem pode ver vendas, contas e estoque. Outros administradores continuam cuidando só da equipe.
 - Em **Avisos**, toque em **Ligar avisos** em cada celular. No iPhone, instale o app na Tela de Início antes.
 - Em **Loja**, toque em uma OS da loja para agendar técnico, data e hora. Aparece **Aguardando a loja** até o PDV confirmar. Se alguém já tiver mudado a OS, o pedido é recusado e o motivo aparece.
+- **OS da loja no celular do técnico:** a OS autorizada no PDV aparece em **Meu dia** de quem tem o mesmo nome no PDV. Ela não pode ser mudada pelo escritório aqui: quem manda é a loja.
+- O técnico marca as peças que usou, o que sobrou e o que usou além. Se a loja permitir, registra o que recebeu do cliente. Funciona sem internet; o envio segue depois.
+- **Pedir OS à loja:** o técnico manda o cliente e o serviço, e a loja recebe como orçamento. Precisa de internet.
 - Perdeu o celular? Em outro aparelho, abra **Equipe**, toque na pessoa e em **Bloquear** no aparelho perdido. Ele sai do sistema e não entra mais, nem com a senha certa. Se a senha pode ter sido vista, gere uma nova também.
 
 **Cópia dos dados**

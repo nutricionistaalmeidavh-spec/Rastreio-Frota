@@ -1,8 +1,9 @@
 /** Formato do que o PDV envia. Dinheiro em centavos, quantidade em milésimos, datas civis AAAA-MM-DD. */
 import { z } from 'zod';
 
-export const CHAVE = /^(caixa|contas|os|estoque_baixo|(vendas|resultado):\d{4}-\d{2}|estoque:\d{1,3})$/;
+export const CHAVE = /^(caixa|contas|os|campo|estoque_baixo|(vendas|resultado):\d{4}-\d{2}|estoque:\d{1,3})$/;
 const n = z.number().int(), t = z.string().max(200), dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const ident = z.string().min(1).max(80);
 const conta = z.object({ id: z.string().max(80), nome: t, quem: t, vence: dia, falta: n });
 export const formatos = {
   caixa: z.object({
@@ -11,6 +12,15 @@ export const formatos = {
   }),
   contas: z.object({ pagar: z.object({ total: n, vencidas: n, lista: z.array(conta).max(300) }), receber: z.object({ total: n, vencidas: n, lista: z.array(conta).max(300) }) }),
   os: z.object({ abertas: n, cobrar: n, valorCobrar: n, sinal: n, lista: z.array(z.object({ id: z.string().max(80), numero: n, cliente: t, servico: t, situacao: t, tecnico: t, quando: n.nullable(), agendavel: z.boolean(), total: n, falta: n })).max(100) }),
+  /** OS autorizadas para a equipe da rua. Sem custo nem preço; `receber` só vem quando a loja deixa receber no cliente. */
+  campo: z.object({
+    os: z.array(z.object({
+      id: ident, numero: n.positive(), cliente: z.string().trim().min(1).max(120), telefone: z.string().max(30), endereco: t, servico: z.string().max(1000), tipo: z.string().max(40), tecnico: z.string().max(80),
+      quando: n.positive().max(8.64e15).nullable(), rodada: n.min(0), receber: n.min(0).nullable(), conferidos: z.record(z.string().max(64), z.boolean()),
+      pecas: z.array(z.object({ sku: ident, nome: t, un: z.enum(['un', 'kg']), qtd: n.min(0), levadas: n.min(0) })).max(100),
+    })).max(300),
+    encerradas: z.array(z.object({ id: ident, como: z.enum(['concluida', 'cancelada']) })).max(500),
+  }),
   estoque_baixo: z.object({ itens: z.array(z.object({ id: z.string().max(80), nome: t, disponivel: n, minimo: n })).max(300) }),
   vendas: z.object({ total: n, custo: n, semCusto: n, quantidade: n, dias: z.array(z.object({ dia, total: n, quantidade: n })).max(31), formas: z.array(z.object({ nome: t, total: n })).max(12), produtos: z.array(z.object({ nome: t, total: n, qtd: n })).max(20) }),
   resultado: z.object({ linhas: z.array(z.object({ id: t, nome: t, valor: n, nivel: n })).max(30), avisos: z.array(z.string().max(300)).max(10) }),
@@ -19,6 +29,8 @@ export const formatos = {
 /** Agendar uma OS da loja. `antes` é o que o dono via: se a loja mudou nesse meio-tempo, o PDV recusa em vez de passar por cima. */
 const marcado = z.object({ tecnico: z.string().trim().max(80), quando: n.positive().max(8.64e15).nullable() });
 export const pedidoAgendar = z.object({ os: z.string().min(1).max(80), numero: n, novo: marcado, antes: marcado });
+/** Serviço novo que o técnico encontrou na rua. A loja recebe como orçamento. */
+export const pedidoNova = z.object({ cliente: z.string().trim().min(1, 'Informe o cliente').max(120), telefone: z.string().trim().max(30), endereco: z.string().trim().max(200), servico: z.string().trim().min(3, 'Descreva o serviço').max(1000), tecnico: z.string().max(80).default('') });
 export type PedidoAgendar = z.infer<typeof pedidoAgendar>;
 export type Copia = { [K in keyof typeof formatos]: z.infer<(typeof formatos)[K]> };
 export const formatoDe = (chave: string) => formatos[chave.split(':')[0] as keyof typeof formatos];

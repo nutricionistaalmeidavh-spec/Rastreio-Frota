@@ -17,10 +17,10 @@ export async function rotinaAvisos(env: Env, quando: Date) {
   if (hora === 3) await env.DB.prepare('DELETE FROM avisos WHERE em < ?').bind(new Date(quando.getTime() - 60 * 864e5).toISOString()).run();
   if (hora < 7 || hora > 21) return;
   const contas = await env.DB.prepare("SELECT json FROM loja_copia WHERE chave = 'contas'").first<{ json: string }>();
-  const { results } = await env.DB.prepare(`SELECT o.id, o.numero, c.nome cliente FROM ordens o JOIN clientes c ON c.id = o.cliente_id WHERE o.status IN ${ESPERANDO} AND o.inicio_previsto < ? AND o.inicio_previsto > ? ORDER BY o.inicio_previsto LIMIT 10`)
-    .bind(new Date(quando.getTime() - 15 * 60e3).toISOString(), new Date(quando.getTime() - 864e5).toISOString()).all<{ id: string; numero: number; cliente: string }>();
+  const { results } = await env.DB.prepare(`SELECT o.id, COALESCE(o.loja_numero || ' da loja', '#' || o.numero) numero, c.nome cliente FROM ordens o JOIN clientes c ON c.id = o.cliente_id WHERE o.status IN ${ESPERANDO} AND o.inicio_previsto < ? AND o.inicio_previsto > ? ORDER BY o.inicio_previsto LIMIT 10`)
+    .bind(new Date(quando.getTime() - 15 * 60e3).toISOString(), new Date(quando.getTime() - 864e5).toISOString()).all<{ id: string; numero: string; cliente: string }>();
   await avisar(env, [
     ...(contas ? avisosDasContas(JSON.parse(contas.json) as Copia['contas'], dia) : []),
-    ...results.map((o) => ({ id: `ordem:${o.id}`, dinheiro: false, titulo: 'Atendimento atrasado', texto: `#${o.numero}, ${o.cliente}: passou do horário e ninguém começou.`, rota: `/ordens/${o.id}` })),
+    ...results.map((o) => ({ id: `ordem:${o.id}`, dinheiro: false, titulo: 'Atendimento atrasado', texto: `${o.numero}, ${o.cliente}: passou do horário e ninguém começou.`, rota: `/ordens/${o.id}` })),
   ]);
 }

@@ -28,7 +28,7 @@ export type Linha = Record<string, any> & { id: string; status: Status; revisao:
 export const SELECAO = `SELECT o.*, c.nome cliente, c.telefone cliente_telefone, l.apelido local, l.endereco, l.cidade, l.referencia, t.nome tecnico, e.nome equipe
   FROM ordens o JOIN clientes c ON c.id = o.cliente_id LEFT JOIN locais l ON l.id = o.local_id
   LEFT JOIN usuarios t ON t.id = o.tecnico_id LEFT JOIN equipes e ON e.id = o.equipe_id`;
-const RESUMO = `SELECT o.id, o.numero, o.tipo, o.prioridade, o.status, o.inicio_previsto, o.fim_previsto, o.tecnico_id, o.equipe_id, o.revisao,
+const RESUMO = `SELECT o.id, o.numero, o.loja_numero, o.loja_os, o.tipo, o.prioridade, o.status, o.inicio_previsto, o.fim_previsto, o.tecnico_id, o.equipe_id, o.revisao,
   c.nome cliente, l.endereco, l.cidade, t.nome tecnico, e.nome equipe
   FROM ordens o JOIN clientes c ON c.id = o.cliente_id LEFT JOIN locais l ON l.id = o.local_id
   LEFT JOIN usuarios t ON t.id = o.tecnico_id LEFT JOIN equipes e ON e.id = o.equipe_id`;
@@ -43,14 +43,18 @@ export async function buscar(c: C, alvo: string): Promise<Linha> {
   return o;
 }
 
+/** Dados da loja como o app usa. */
+export const abrirLoja = (o: Linha, recebimentos: unknown[]) => ({ loja: o.loja ? JSON.parse(o.loja) : null, loja_uso: o.loja_uso ? JSON.parse(o.loja_uso) : null, recebimentos });
+
 export async function detalhe(c: C, alvo: string) {
   const o = await buscar(c, alvo);
-  const [h, a] = await c.env.DB.batch<any>([
+  const [h, a, rec] = await c.env.DB.batch<any>([
     c.env.DB.prepare('SELECT h.tipo, h.de, h.para, h.observacao, h.em, h.recebido_em, u.nome quem FROM ordem_eventos h JOIN usuarios u ON u.id = h.usuario_id WHERE h.ordem_id = ? ORDER BY h.id DESC LIMIT 100').bind(o.id),
     c.env.DB.prepare('SELECT id, tipo, momento, legenda, criado_em FROM anexos WHERE ordem_id = ? ORDER BY criado_em').bind(o.id),
+    c.env.DB.prepare('SELECT id, valor, forma, em FROM loja_recebimentos WHERE ordem_id = ? ORDER BY em').bind(o.id),
   ]);
-  const { busca: _b, ...resto } = o;
-  return { ...resto, dados: JSON.parse(o.dados), checklist: JSON.parse(o.checklist), historico: h!.results, anexos: a!.results, proximos: proximosStatus(o.status, c.get('usuario').perfil) };
+  const { busca: _b, loja_marca: _m, loja_seq: _s, loja_vista: _v, ...resto } = o;
+  return { ...resto, ...abrirLoja(o, rec!.results), dados: JSON.parse(o.dados), checklist: JSON.parse(o.checklist), historico: h!.results, anexos: a!.results, proximos: proximosStatus(o.status, c.get('usuario').perfil).filter((s) => !o.loja_os || !SO_NA_LOJA(o.status, s)) };
 }
 
 async function conferirVinculos(c: C, d: Entrada, antes?: Linha) {
@@ -104,6 +108,9 @@ const textoBusca = async (c: C, d: Entrada) => {
   const r = await c.env.DB.prepare('SELECT c.nome, (SELECT endereco FROM locais WHERE id = ?) endereco FROM clientes c WHERE c.id = ?').bind(d.local_id, d.cliente_id).first<any>();
   return semAcento([r?.nome, r?.endereco, d.descricao].filter(Boolean).join(' '));
 };
+/** Cliente, agenda, cancelamento e reabertura de uma OS da loja são decididos no PDV. */
+const SO_NA_LOJA = (de: Status, para: Status) => para === 'cancelada' || encerrada(de);
+const DA_LOJA = 'Esta OS é da loja. Faça essa mudança no PDV; para agendar, use a tela Loja.';
 const MUDOU = 'Outra pessoa alterou esta ordem agora há pouco. Abra de novo para ver a versão atual.';
 
 export const ordens = new Hono<Ctx>()
@@ -114,7 +121,7 @@ export const ordens = new Hono<Ctx>()
     let de = '', ordem = 'o.numero';
     if (q) {
       const num = /^#?\d{1,9}$/.test(q) ? Number(q.replace('#', '')) : null, texto = semAcento(q);
-      if (num !== null) { onde.push('o.numero = ?'); args.push(num); }
+      if (num !== null) { onde.push('(o.numero = ? OR o.loja_numero = ?)'); args.push(num, num); }
       // O índice de busca trabalha com pedaços de 3 letras; abaixo disso, procura direto.
       else if ([...texto].length >= 3) { de = 'JOIN ordens_busca b ON b.rowid = o.numero'; onde.push('b.busca MATCH ?'); args.push(`"${texto.replace(/"/g, '""')}"`); ordem = 'b.rowid'; }
       else { onde.push("o.busca LIKE ? ESCAPE '\\'"); args.push(curinga(q)); }
@@ -175,6 +182,7 @@ export const ordens = new Hono<Ctx>()
   .put('/ordens/:id', soAdmin, async (c) => {
     const d = await corpo(c, ordem.and(z.object({ revisao: z.number().int() }))), o = await buscar(c, c.req.param('id')!);
     if (o.revisao !== d.revisao) throw new Falha(409, MUDOU, { codigo: 'REVISAO' });
+    if (o.loja_os) throw new Falha(409, DA_LOJA, { codigo: 'DA_LOJA' });
     if (encerrada(o.status)) throw new Falha(409, 'Reabra a ordem antes de alterar.');
     const { config } = await lerConfig(c.env.DB);
     const dados = conferirTipoEDados(config, d, 'criar', o);
@@ -195,6 +203,7 @@ export const ordens = new Hono<Ctx>()
     const u = c.get('usuario'), o = await buscar(c, c.req.param('id')!);
     if (o.revisao !== d.revisao) throw new Falha(409, MUDOU, { codigo: 'REVISAO' });
     if (!proximosStatus(o.status, u.perfil).includes(d.para)) throw new Falha(409, 'Essa mudança não é permitida agora.');
+    if (o.loja_os && SO_NA_LOJA(o.status, d.para)) throw new Falha(409, DA_LOJA, { codigo: 'DA_LOJA' });
     let dados = o.dados;
     if (d.para === 'concluida' || d.dados) {
       const { config } = await lerConfig(c.env.DB);

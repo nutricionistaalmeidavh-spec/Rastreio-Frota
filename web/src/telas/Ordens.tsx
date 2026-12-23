@@ -10,6 +10,8 @@ import { Miniatura } from '../campo/Campo.tsx';
 
 export type Sessao = { usuario: { id: string; nome: string; email: string; perfil: 'admin' | 'tecnico'; ve_dinheiro?: number }; loja?: boolean; config: Config; revisaoConfig: number };
 export const tipoDe = (c: Config, chave: string) => c.tiposServico.find((t) => t.chave === chave)?.rotulo ?? chave;
+/** OS que veio do PDV mostra o número da loja, para todo mundo falar do mesmo. */
+export const numeroDe = (o: any) => o.loja_numero ? `${o.loja_numero} da loja` : `#${o.numero}`;
 export const responsavel = (o: any) => o.tecnico ?? o.equipe ?? 'Sem responsável';
 /** Quem já está atendendo não está mais atrasado. */
 export const atrasada = (o: any) => ['aberta', 'agendada', 'em_deslocamento'].includes(o.status) && o.fim_previsto && o.fim_previsto < new Date().toISOString();
@@ -23,7 +25,7 @@ export const Sinais = ({ o, config, children }: { o: any; config: Config; childr
 export function Linha({ o, config, porHora }: { o: any; config: Config; porHora?: boolean }) {
   return (
     <a className={`linha${porHora ? ' por-hora' : ''}`} href={`/ordens/${o.id}`} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); navegar(`/ordens/${o.id}`); }}>
-      {porHora ? <span className={`hora${atrasada(o) ? ' erro' : ''}`}>{hora(o.inicio_previsto)}{atrasada(o) && <small className="erro">Atrasada</small>}</span> : <span className="num">#{o.numero}</span>}
+      {porHora ? <span className={`hora${atrasada(o) ? ' erro' : ''}`}>{hora(o.inicio_previsto)}{atrasada(o) && <small className="erro">Atrasada</small>}</span> : <span className="num">{o.loja_numero ? <>{o.loja_numero}<small>Loja</small></> : `#${o.numero}`}</span>}
       <span className="quem"><strong>{o.cliente}</strong><small>{tipoDe(config, o.tipo)}{o.endereco ? `, ${o.endereco}` : ''}</small></span>
       <span className="resp"><span>{responsavel(o)}</span>{!porHora && <small className={atrasada(o) ? 'erro' : ''}>{quando(o)}</small>}</span>
       <Sinais o={o} config={config} />
@@ -112,7 +114,7 @@ export function FormOrdem({ s, ordem: o, aoFechar, pronto }: { s: Sessao; ordem?
           <Campo rotulo="Duração prevista (minutos)" erro={e?.campos.fim_previsto}>{(p) => <input {...p} type="number" min={15} step={15} value={f.duracao || ''} onChange={(x) => setF({ ...f, duracao: Number(x.target.value) })} />}</Campo>
         </div></fieldset>
         <CamposOS config={config} tipo={f.tipo} dados={dados} mudar={setDados} erros={e?.campos ?? {}} momento="criar" />
-        {e?.codigo === 'CONFLITO' ? <Alerta><strong>{e.message}</strong><ul>{e.conflitos?.map((x) => <li key={x.id}>#{x.numero} {x.cliente}, {quandoFoi(x.inicio_previsto)} ({responsavel(x)})</li>)}</ul><Botao tipo="leve" ocupado={forcar.ocupado} onClick={() => forcar.submeter()}>Salvar mesmo assim</Botao></Alerta> : e && <Alerta>{e.message}</Alerta>}
+        {e?.codigo === 'CONFLITO' ? <Alerta><strong>{e.message}</strong><ul>{e.conflitos?.map((x) => <li key={x.id}>{numeroDe(x)} {x.cliente}, {quandoFoi(x.inicio_previsto)} ({responsavel(x)})</li>)}</ul><Botao tipo="leve" ocupado={forcar.ocupado} onClick={() => forcar.submeter()}>Salvar mesmo assim</Botao></Alerta> : e && <Alerta>{e.message}</Alerta>}
         <div className="acoes fixas"><Botao tipo="leve" onClick={aoFechar}>Cancelar</Botao><Botao type="submit" ocupado={ocupado}>{o ? 'Salvar alterações' : `Criar ${r.ordem}`}</Botao></div>
       </form>
     </Dialogo>
@@ -120,13 +122,13 @@ export function FormOrdem({ s, ordem: o, aoFechar, pronto }: { s: Sessao; ordem?
 }
 
 const ACAO: Partial<Record<Status, string>> = { concluida: 'Concluir', cancelada: 'Cancelar', aberta: 'Reabrir' };
-const FEITO: Record<string, string> = { criada: 'Criada', alterada: 'Dados alterados', reagendada: 'Agenda alterada', a_caminho: 'A caminho', check_in: 'Check-in', salvar: 'Preenchimento', check_out: 'Check-out' };
+const FEITO: Record<string, string> = { criada: 'Criada', alterada: 'Dados alterados', reagendada: 'Agenda alterada', loja: 'Loja', receber: 'Recebimento informado', a_caminho: 'A caminho', check_in: 'Check-in', salvar: 'Preenchimento', check_out: 'Check-out' };
 
 function MudarStatus({ s, o, para, aoFechar, pronto }: { s: Sessao; o: any; para: Status; aoFechar: () => void; pronto: () => void }) {
   const [obs, setObs] = useState(''), [dados, setDados] = useState<Dados>(o.dados), concluir = para === 'concluida';
   const { ocupado, erro, submeter } = useEnvio(async () => { await api(`/ordens/${o.id}/status`, 'POST', { para, revisao: o.revisao, observacao: obs, dados: concluir ? dados : undefined }); pronto(); });
   return (
-    <Dialogo titulo={`${concluir ? 'Concluir' : para === 'cancelada' ? 'Cancelar' : 'Reabrir'} ${s.config.rotulos.ordem} #${o.numero}`} aoFechar={aoFechar} largo={concluir}>
+    <Dialogo titulo={`${concluir ? 'Concluir' : para === 'cancelada' ? 'Cancelar' : 'Reabrir'} ${s.config.rotulos.ordem} ${numeroDe(o)}`} aoFechar={aoFechar} largo={concluir}>
       <form className="form" onSubmit={submeter}>
         {para === 'cancelada' && <p>O histórico continua salvo e o administrador pode reabrir depois.</p>}
         {concluir && <CamposOS config={s.config} tipo={o.tipo} dados={dados} mudar={setDados} erros={erro?.campos ?? {}} momento="concluir" />}
@@ -160,19 +162,20 @@ export function DetalheOrdem({ s, id }: { s: Sessao; id: string }) {
   return (
     <>
       <button className="link voltar" onClick={() => voltarPara('/ordens')}><ArrowLeft size={17} />{r.ordens}</button>
-      <header className="topo"><div><h1>{o.cliente}</h1><p className="sub">{r.ordem} #{o.numero}, {tipoDe(s.config, o.tipo)}</p></div><span className="sinais"><Prioridade p={o.prioridade} />{o.status === 'cancelada' && <Etiqueta status="cancelada" config={s.config} />}</span></header>
+      <header className="topo"><div><h1>{o.cliente}</h1><p className="sub">{r.ordem} {numeroDe(o)}, {tipoDe(s.config, o.tipo)}</p></div><span className="sinais"><Prioridade p={o.prioridade} />{o.status === 'cancelada' && <Etiqueta status="cancelada" config={s.config} />}</span></header>
       <Percurso o={o} config={s.config} />
       {erro && <Alerta>{erro}</Alerta>}{pdf.erro && <Alerta>{pdf.erro.message}</Alerta>}{rapido.erro && <Alerta>{rapido.erro.message}</Alerta>}
       <div className="barra acoes-os">
         {encerrada(o.status) ? botaoPdf : passos.at(-1) && <Botao ocupado={indo === passos.at(-1)} onClick={() => ir(passos.at(-1)!)}>{nomeAcao(passos.at(-1)!)}</Botao>}
-        {adm && !encerrada(o.status) && <Botao tipo="leve" onClick={() => setEditar(true)}><Pencil size={16} />Editar</Botao>}
+        {adm && !o.loja_os && !encerrada(o.status) && <Botao tipo="leve" onClick={() => setEditar(true)}><Pencil size={16} />Editar</Botao>}
         <Botao tipo="leve" className="so-icone" aria-label="Mais ações" onClick={() => setMais(true)}><Ellipsis size={20} aria-hidden /></Botao>
       </div>
-      {mais && <Dialogo titulo={`${r.ordem} #${o.numero}`} aoFechar={() => setMais(false)}><div className="form"><div className="mais-lista">
+      {mais && <Dialogo titulo={`${r.ordem} ${numeroDe(o)}`} aoFechar={() => setMais(false)}><div className="form"><div className="mais-lista">
         {(encerrada(o.status) ? passos : passos.slice(0, -1)).map((p) => <button key={p} onClick={() => { setMais(false); void ir(p); }}>{p === 'aberta' || encerrada(o.status) ? <RotateCcw size={20} aria-hidden /> : <Tag size={20} aria-hidden />}{nomeAcao(p)}</button>)}
         {!encerrada(o.status) && <button onClick={() => { setMais(false); void pdf.submeter(); }}><FileText size={20} aria-hidden />Gerar PDF</button>}
         {o.proximos.includes('cancelada') && <button className="perigosa" onClick={() => { setMais(false); void ir('cancelada'); }}><Ban size={20} aria-hidden />Cancelar {r.ordem}</button>}
       </div></div></Dialogo>}
+      {o.loja_os && adm && <p className="sub">Veio do PDV. Cliente, peças e cancelamento são da loja{s.loja && !encerrada(o.status) ? <>; para mudar técnico ou horário, <button className="link" onClick={() => navegar('/loja')}>agende pela tela Loja</button></> : ''}.</p>}
       <div className="colunas fluxo">
         <section className="cartao"><h2>Atendimento</h2><dl>
           {dado('Responsável', responsavel(o))}{dado('Previsto', o.inicio_previsto ? intervalo(o.inicio_previsto, o.fim_previsto) : 'Sem data')}
@@ -181,6 +184,7 @@ export function DetalheOrdem({ s, id }: { s: Sessao; id: string }) {
           {(mapa || o.cliente_telefone) && <div className="contatos">{mapa && <a href={mapa} target="_blank" rel="noreferrer"><MapPin size={18} /><span>{o.endereco}{o.cidade ? `, ${o.cidade}` : ''}{o.referencia && <small>{o.referencia}</small>}</span></a>}{o.cliente_telefone && <a href={`tel:${o.cliente_telefone.replace(/[^\d+]/g, '')}`}><Phone size={18} />{o.cliente_telefone}</a>}</div>}
         </section>
         <section className="cartao"><h2>Detalhes do serviço</h2>{respostas.length ? <dl>{respostas.map((c) => <div key={c.chave}><dt>{c.rotulo}</dt><dd>{mostrarValor(o.dados[c.chave])}</dd></div>)}</dl> : <p className="sub">Nada preenchido ainda.</p>}</section>
+        {o.loja && (o.loja.pecas.length > 0 || o.loja_uso?.extras.length > 0) && <section className="cartao"><h2>Peças da loja</h2><ul className="pecas">{o.loja.pecas.map((p: any) => <li key={p.sku}><span><strong>{p.nome}</strong><small>Levou {p.levadas / 1000} de {p.qtd / 1000}</small></span>{o.loja_uso && p.levadas > 0 && <b>{(o.loja_uso.usadas[p.sku] ?? p.levadas) / 1000} usadas</b>}</li>)}{o.loja_uso?.extras.map((x: any) => <li key={x.id}><span><strong>{x.nome}</strong><small>Usada além da OS</small></span><b>{x.qtd / 1000}</b></li>)}</ul></section>}
         {itens.length > 0 && <section className="cartao"><h2>Checklist</h2><ul className="feitos">{itens.map((c) => <li key={c.chave} className={o.checklist[c.chave] ? 'sim' : ''}><span aria-hidden>{o.checklist[c.chave] ? '✓' : '–'}</span>{c.rotulo}<span className="so-leitor">{o.checklist[c.chave] ? ': feito' : ': não marcado'}</span></li>)}</ul></section>}
         {o.anexos.length > 0 && <section className="cartao"><h2>Fotos e assinatura</h2><div className="galeria">{o.anexos.map((a: any) => <Miniatura key={a.id} ordem={o.id} a={a} />)}</div></section>}
         <section className="cartao"><h2>Histórico</h2><ol className="historico">{o.historico.map((h: any, i: number) => <li key={i}><strong>{h.tipo === 'status' ? r.status[h.para as Status] : FEITO[h.tipo]}</strong><small>{h.quem}, {quandoFoi(h.em)}{h.recebido_em && Date.parse(h.recebido_em) - Date.parse(h.em) > 300_000 ? ` (chegou ${quandoFoi(h.recebido_em)})` : ''}</small>{h.observacao && <p>{h.observacao}</p>}</li>)}</ol></section>

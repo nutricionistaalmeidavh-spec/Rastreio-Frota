@@ -70,6 +70,9 @@ O PDV (MarketPDV) é o dono dos dados. Aqui fica uma cópia, só para consulta.
 - [x] Bloquear um celular perdido sem trocar a senha da pessoa
 - [x] Fila de pedidos para a loja, com confirmação do PDV. Primeiro uso: agendar uma OS da loja pelo celular
 - [x] Vendas de hoje e dinheiro no caixa no Início
-- [ ] Receber do PDV as OS autorizadas e devolver a execução
+- [x] Receber do PDV as OS autorizadas, sem valores, e devolver a execução inteira, mesmo feita sem internet
+- [x] Peças da loja no atendimento: usei menos, usei outra. Pagamento no cliente, se a loja permitir
+- [x] Técnico pede uma OS nova à loja
+- [ ] Conferir um atendimento completo em Android e iPhone reais
 
 Ideias para depois: cobrança e licença por instalação, aviso automático quando uma instalação ficar sem sinal.

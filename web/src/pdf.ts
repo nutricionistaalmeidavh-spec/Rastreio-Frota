@@ -37,7 +37,7 @@ async function entregar(d: Pdf, nome: string) {
 const limpo = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
 export async function pdfOrdem(o: any, config: Config) {
-  const r = config.rotulos, tipo = config.tiposServico.find((t) => t.chave === o.tipo)?.rotulo ?? o.tipo, p = await folha(config.marca, `${r.ordem} nº ${o.numero}`, `${tipo}, ${r.status[o.status as keyof typeof r.status]}`);
+  const r = config.rotulos, tipo = config.tiposServico.find((t) => t.chave === o.tipo)?.rotulo ?? o.tipo, p = await folha(config.marca, `${r.ordem} nº ${o.loja_numero ?? o.numero}`, `${tipo}, ${r.status[o.status as keyof typeof r.status]}`);
   p.secao(r.cliente); p.par('Nome', o.cliente); if (o.cliente_telefone) p.par('Telefone', o.cliente_telefone); if (o.endereco) p.par('Endereço', [o.endereco, o.cidade].filter(Boolean).join(', '));
   p.secao('Atendimento'); p.par('Responsável', o.tecnico ?? o.equipe ?? 'Não definido'); if (o.inicio_previsto) p.par('Previsto', `${dataHora(o.inicio_previsto)} até ${dataHora(o.fim_previsto)}`);
   if (o.check_in_em ?? o.iniciada_em) p.par('Início', dataHora(o.check_in_em ?? o.iniciada_em)); if (o.check_out_em ?? o.concluida_em) p.par('Término', dataHora(o.check_out_em ?? o.concluida_em)); if (o.descricao) p.par('Observações', o.descricao);
@@ -54,7 +54,7 @@ export async function pdfOrdem(o: any, config: Config) {
   }
   const as = o.anexos.findLast((a: any) => a.tipo === 'assinatura');
   if (as) { p.secao('Assinatura'); p.nova(38); const im = await imagem(`/api/ordens/${o.id}/anexos/${as.id}`), w = Math.min(75, 28 / im.prop), y = p.y(); p.d.addImage(im.dado, 'JPEG', M, y, w, w * im.prop); p.espaco(w * im.prop + 1); p.escrever(`${as.legenda ?? ''}, ${dataHora(as.criado_em)}`, M, L, { tam: 9.5, cor: 80 }); }
-  await entregar(p.fim(), `${limpo(r.ordem)}-${o.numero}-${limpo(o.cliente)}.pdf`);
+  await entregar(p.fim(), `${limpo(r.ordem)}-${o.loja_numero ?? o.numero}-${limpo(o.cliente)}.pdf`);
 }
 
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
