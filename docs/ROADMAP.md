@@ -59,4 +59,17 @@ Fica dentro da Central ArtiSys do Obra na Mão, na seção **Campo e Rastreio**,
 - [x] Atrasada só vale para quem ainda não começou
 - [ ] Conferir toque, animações e câmera em Android e iPhone reais
 
+## P7: a loja no app do dono
+O PDV (MarketPDV) é o dono dos dados. Aqui fica uma cópia, só para consulta.
+- [x] Ligação por código de uso único, chave revogável e uma loja por instalação
+- [x] Cópia por assunto: reenviar troca o conteúdo, versão antiga não passa por cima
+- [x] Tela Loja: vendas e caixa do dia, contas, resultado por mês e estoque com reservas
+- [x] Permissão separada para ver o dinheiro. Suporte e quem não tem a permissão não chegam nesses dados
+- [x] Avisos com o app fechado: atendimento atrasado, conta que vence hoje, caixa com diferença e produto abaixo do mínimo
+- [ ] Conferir os avisos em Android e iPhone reais
+- [x] Bloquear um celular perdido sem trocar a senha da pessoa
+- [x] Fila de pedidos para a loja, com confirmação do PDV. Primeiro uso: agendar uma OS da loja pelo celular
+- [x] Vendas de hoje e dinheiro no caixa no Início
+- [ ] Receber do PDV as OS autorizadas e devolver a execução
+
 Ideias para depois: cobrança e licença por instalação, aviso automático quando uma instalação ficar sem sinal.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CalendarDays, ChartColumn, Clock, ChevronRight, TriangleAlert, Database, ClipboardList, Download, Ellipsis, House, LocateFixed, Map as MapaIcone, Navigation, KeyRound, LogOut, Users, UsersRound } from 'lucide-react';
+import { Bell, CalendarDays, ChartColumn, Clock, ChevronRight, TriangleAlert, Database, ClipboardList, Download, Ellipsis, House, LocateFixed, Map as MapaIcone, Navigation, KeyRound, LogOut, Store, Users, UsersRound } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/overpass';
 import './estilo.css';
@@ -18,6 +18,8 @@ import { Clientes } from './telas/Clientes.tsx';
 import { Entrar, Moldura, TrocarSenha } from './telas/Entrar.tsx';
 import { Dados } from './telas/Dados.tsx';
 import { Relatorios } from './telas/Relatorios.tsx';
+import { Loja, LojaNoInicio } from './telas/Loja.tsx';
+import { Avisos, manterAvisos } from './telas/Avisos.tsx';
 import { Equipe } from './telas/Equipe.tsx';
 import { DetalheOrdem, Linha, Ordens, type Sessao } from './telas/Ordens.tsx';
 import { Expediente } from './telas/Expediente.tsx';
@@ -33,6 +35,7 @@ function Inicio({ s }: { s: Sessao }) {
       <header className="topo"><div><h1>Olá, {s.usuario.nome.split(' ')[0]}</h1><p className="sub">{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></header>
       {r.dados.atrasadas > 0 && <button className="alerta ir" onClick={() => navegar('/ordens', { situacao: 'atrasadas' })}><TriangleAlert size={18} aria-hidden /><span>{r.dados.atrasadas === 1 ? 'Um atendimento passou do horário' : `${r.dados.atrasadas} atendimentos passaram do horário`}</span><ChevronRight size={18} aria-hidden /></button>}
       <div className="numeros">{(['aberta', 'agendada', 'em_deslocamento', 'em_atendimento'] as Status[]).map((k) => <button key={k} className={`s-${k}`} onClick={() => navegar('/ordens', { situacao: k })}><b className={r.dados.porStatus[k] ? '' : 'nada'}>{r.dados.porStatus[k] ?? 0}</b><span>{rot.status[k]}</span></button>)}</div>
+      {s.loja && <LojaNoInicio />}
       <h2>Hoje</h2>
       {h.dados.marcadas.length ? <div className="lista">{h.dados.marcadas.map((o: any) => <Linha key={o.id} o={o} config={s.config} porHora />)}</div>
         : <Vazio titulo="Nada marcado para hoje">{adm && total === 0 && <ol className="passos"><li><button className="link" onClick={() => navegar('/equipe')}>Cadastre a equipe</button></li><li><button className="link" onClick={() => navegar('/ordens')}>Crie a primeira {rot.ordem}</button></li></ol>}</Vazio>}
@@ -45,7 +48,7 @@ function App() {
   const [inicio, setInicio] = useState<any>(null), [s, setS] = useState<Sessao | null>(null), [erro, setErro] = useState(''), [conta, setConta] = useState(false), [mais, setMais] = useState(false), caminho = useCaminho();
   const abrir = useCallback(async () => {
     setErro('');
-    try { const x = await api<Sessao>('/eu'); aplicarCor(x.config.marca.cor); document.title = x.config.marca.nome; setS(x); void iniciar(x.usuario.id); void gravar((g) => { g.put(x, 'sessao'); }).catch(() => {}); }
+    try { const x = await api<Sessao>('/eu'); aplicarCor(x.config.marca.cor); document.title = x.config.marca.nome; setS(x); if (x.usuario.perfil === 'admin') void manterAvisos(); void iniciar(x.usuario.id); void gravar((g) => { g.put(x, 'sessao'); }).catch(() => {}); }
     catch (e) {
       const st = (e as ErroApi).status;
       // Sem internet: abre com o que ficou guardado neste celular.
@@ -69,14 +72,15 @@ function App() {
   const configurou = (config: Sessao['config'], revisaoConfig: number) => { setS({ ...s, config, revisaoConfig }); aplicarCor(config.marca.cor); document.title = config.marca.nome; };
   // "Meu dia" e "Rastreio" só ocupam o menu de quem administra se a pessoa também vai a campo.
   const atende = !adm || !!campo.pacote?.ordens.length || !!(s as any).celularConectado || /^\/(campo|rastreio)/.test(caminho);
-  const menu = (adm ? [['/', 'Início', House], ['/ordens', r.ordens, ClipboardList], ['/agenda', 'Agenda', CalendarDays], ...(comRastreio ? [['/mapa', 'Mapa', MapaIcone]] : []), ...(atende ? [['/campo', 'Meu dia', Navigation], ...(comRastreio ? [['/rastreio', 'Rastreio', LocateFixed]] : [])] : []), ['/clientes', r.clientes, UsersRound], ['/equipe', 'Equipe', Users], ['/relatorios', 'Relatórios', ChartColumn], ['/dados', 'Dados e suporte', Database], ...(comRastreio ? [['/expediente', 'Expediente', Clock]] : [])] : [['/campo', 'Meu dia', Navigation], ...(comRastreio ? [['/rastreio', 'Rastreio', LocateFixed]] : [])]) as [string, string, typeof House][];
+  const menu = (adm ? [['/', 'Início', House], ...(s.loja ? [['/loja', 'Loja', Store]] : []), ['/ordens', r.ordens, ClipboardList], ['/agenda', 'Agenda', CalendarDays], ...(comRastreio ? [['/mapa', 'Mapa', MapaIcone]] : []), ...(atende ? [['/campo', 'Meu dia', Navigation], ...(comRastreio ? [['/rastreio', 'Rastreio', LocateFixed]] : [])] : []), ['/clientes', r.clientes, UsersRound], ['/equipe', 'Equipe', Users], ['/relatorios', 'Relatórios', ChartColumn], ['/avisos', 'Avisos', Bell], ['/dados', 'Dados e suporte', Database], ...(comRastreio ? [['/expediente', 'Expediente', Clock]] : [])] : [['/campo', 'Meu dia', Navigation], ...(comRastreio ? [['/rastreio', 'Rastreio', LocateFixed]] : [])]) as [string, string, typeof House][];
   const noCelular = adm ? 4 : 9, aqui = (p: string) => p === '/' ? caminho === '/' : caminho.startsWith(p) || (!adm && p === '/campo' && caminho === '/');
   const sair = async () => { if (campo.fila.length && !window.confirm(`Há ${campo.fila.length} envios guardados neste celular. Eles só seguem quando você entrar de novo aqui. Sair mesmo assim?`)) return; try { await api('/sair', 'POST'); } catch (e) { if ((e as ErroApi).status !== 401) { window.alert('Conecte à internet para sair com segurança.'); return; } } setConta(false); parar(); esquecerVistos(); esquecerTelas(); await esquecerSessao(); navegar('/'); void abrir(); };
   const ordem = caminho.match(/^\/ordens\/([\w-]+)$/)?.[1];
   const visita = caminho.match(/^\/campo\/([\w-]+)$/)?.[1];
   const tela = visita ? <Atendimento key={visita} id={visita} config={configCampo} /> : caminho === '/campo' || (!adm && caminho !== '/rastreio') ? <MeuDia config={configCampo} /> : caminho === '/rastreio' ? <MeuRastreio /> : caminho === '/mapa' ? <Mapa />
     : ordem ? <DetalheOrdem key={ordem} s={s} id={ordem} /> : caminho === '/' ? <Inicio s={s} /> : caminho === '/ordens' ? <Ordens s={s} /> : caminho === '/agenda' ? <Agenda s={s} />
-    : caminho === '/relatorios' ? <Relatorios s={s} /> : caminho === '/dados' ? <Dados s={s} />
+    : caminho === '/relatorios' ? <Relatorios s={s} /> : caminho === '/dados' ? <Dados s={s} mudouLoja={() => void abrir()} />
+    : s.loja && caminho.startsWith('/loja') ? <Loja caminho={caminho} /> : adm && caminho === '/avisos' ? <Avisos />
     : adm && caminho === '/clientes' ? <Clientes s={s} /> : adm && caminho === '/equipe' ? <Equipe s={s} />
     : adm && comRastreio && caminho === '/expediente' ? <Expediente key={s.revisaoConfig} s={s} mudou={configurou} />
     : <Vazio titulo="Página não encontrada"><Botao onClick={() => navegar('/')}>Ir para o início</Botao></Vazio>;

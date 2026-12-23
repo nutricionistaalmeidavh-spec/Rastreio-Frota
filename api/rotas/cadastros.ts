@@ -1,13 +1,16 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { agora, auditar, corpo, curinga, Falha, fatiar, id, opcional, semAcento, soAdmin, tamanhoPagina, type Ctx } from '../base.ts';
+import { agora, auditar, corpo, curinga, Falha, fatiar, id, opcional, semAcento, soAdmin, tamanhoPagina, type C, type Ctx } from '../base.ts';
 import { aleatorio, hashSenha } from '../seguranca.ts';
 import { derivada, email } from './acesso.ts';
 
 const nome = z.string().trim().min(2, 'Informe o nome').max(120);
 
 // ---------- Equipes e pessoas ----------
-const pessoa = z.object({ nome, telefone: opcional(30), perfil: z.enum(['admin', 'tecnico']), equipe_id: id.nullish().transform((v) => v ?? null) });
+const pessoa = z.object({ nome, telefone: opcional(30), perfil: z.enum(['admin', 'tecnico']), equipe_id: id.nullish().transform((v) => v ?? null), ve_dinheiro: z.boolean().optional() });
+const NAO_MEXE = () => new Falha(403, 'Esta pessoa vê o financeiro da loja. Só quem também vê pode mudar o acesso dela.');
+/** Só quem vê o dinheiro da loja pode dar ou tirar esse acesso. Técnico nunca vê. */
+const dinheiro = (c: C, d: { perfil: string; ve_dinheiro?: boolean }, atual: number) => { const novo = d.perfil === 'admin' ? +(d.ve_dinheiro ?? !!atual) : 0; if (novo > atual && !c.get('usuario').ve_dinheiro) throw new Falha(403, 'Só quem vê o financeiro da loja pode liberar esse acesso.'); return novo; };
 
 export const equipe = new Hono<Ctx>().use(soAdmin)
   .get('/equipes', async (c) => {
@@ -33,16 +36,16 @@ export const equipe = new Hono<Ctx>().use(soAdmin)
   })
   .get('/usuarios', async (c) => {
     const r = await c.env.DB.prepare(
-      'SELECT u.id, u.nome, u.email, u.telefone, u.perfil, u.equipe_id, e.nome equipe, u.ativo FROM usuarios u LEFT JOIN equipes e ON e.id = u.equipe_id WHERE u.senha_hash <> \'sem-senha\' ORDER BY u.ativo DESC, u.nome').all();
+      'SELECT u.id, u.nome, u.email, u.telefone, u.perfil, u.equipe_id, e.nome equipe, u.ativo, u.ve_dinheiro FROM usuarios u LEFT JOIN equipes e ON e.id = u.equipe_id WHERE u.senha_hash <> \'sem-senha\' ORDER BY u.ativo DESC, u.nome').all();
     return c.json(r.results);
   })
   .post('/usuarios', async (c) => {
     const d = await corpo(c, pessoa.extend({ id, email, senha: derivada }));
     if (await c.env.DB.prepare('SELECT 1 FROM usuarios WHERE email = ?').bind(d.email).first()) throw new Falha(409, 'Já existe alguém com esse e-mail.', { campos: { email: 'E-mail já cadastrado.' } });
-    const sal = aleatorio(16);
+    const sal = aleatorio(16), ve = dinheiro(c, d, 0);
     await c.env.DB.batch([
-      c.env.DB.prepare('INSERT INTO usuarios (id, nome, email, telefone, perfil, equipe_id, senha_sal, senha_hash, trocar_senha, criado_em) VALUES (?,?,?,?,?,?,?,?,1,?)')
-        .bind(d.id, d.nome, d.email, d.telefone, d.perfil, d.equipe_id, sal, await hashSenha(c.env, sal, d.senha), agora()),
+      c.env.DB.prepare('INSERT INTO usuarios (id, nome, email, telefone, perfil, equipe_id, ve_dinheiro, senha_sal, senha_hash, trocar_senha, criado_em) VALUES (?,?,?,?,?,?,?,?,?,1,?)')
+        .bind(d.id, d.nome, d.email, d.telefone, d.perfil, d.equipe_id, ve, sal, await hashSenha(c.env, sal, d.senha), agora()),
       auditar(c, 'usuario.criado', d.id),
     ]);
     return c.json({ id: d.id }, 201);
@@ -51,17 +54,40 @@ export const equipe = new Hono<Ctx>().use(soAdmin)
     const alvo = c.req.param('id');
     const d = await corpo(c, pessoa.extend({ ativo: z.boolean() }));
     if (alvo === c.get('usuario').id && (!d.ativo || d.perfil !== 'admin')) throw new Falha(400, 'Você não pode tirar o seu próprio acesso de administrador.');
+    const era = await c.env.DB.prepare('SELECT ve_dinheiro FROM usuarios WHERE id = ?').bind(alvo).first<{ ve_dinheiro: number }>();
+    if (!era) throw new Falha(404, 'Pessoa não encontrada.');
+    const ve = dinheiro(c, d, era.ve_dinheiro);
+    if (era.ve_dinheiro && !c.get('usuario').ve_dinheiro) throw NAO_MEXE();
+    if (ve < era.ve_dinheiro && alvo === c.get('usuario').id) throw new Falha(400, 'Peça a outra pessoa com acesso ao financeiro para tirar o seu.');
     const [r] = await c.env.DB.batch([
-      c.env.DB.prepare('UPDATE usuarios SET nome = ?, telefone = ?, perfil = ?, equipe_id = ?, ativo = ? WHERE id = ?').bind(d.nome, d.telefone, d.perfil, d.equipe_id, +d.ativo, alvo),
+      c.env.DB.prepare('UPDATE usuarios SET nome = ?, telefone = ?, perfil = ?, equipe_id = ?, ativo = ?, ve_dinheiro = ? WHERE id = ?').bind(d.nome, d.telefone, d.perfil, d.equipe_id, +d.ativo, ve, alvo),
       ...(d.ativo ? [] : [c.env.DB.prepare('DELETE FROM sessoes WHERE usuario_id = ?').bind(alvo)]),
       auditar(c, 'usuario.alterado', alvo),
     ]);
     if (!r!.meta.changes) throw new Falha(404, 'Pessoa não encontrada.');
     return c.json({ ok: true });
   })
+  .get('/usuarios/:id/aparelhos', async (c) => {
+    const r = await c.env.DB.prepare('SELECT id, nome, criado_em, visto_em, bloqueado_em, EXISTS (SELECT 1 FROM sessoes s WHERE s.aparelho_id = a.id AND s.expira_em > ?) conectado FROM aparelhos a WHERE usuario_id = ? ORDER BY visto_em DESC LIMIT 20').bind(agora(), c.req.param('id')).all<any>();
+    return c.json(r.results.map((a) => ({ ...a, este: a.id === c.get('usuario').aparelho_id })));
+  })
+  .put('/usuarios/:id/aparelhos/:aparelho', async (c) => {
+    const { bloqueado } = await corpo(c, z.object({ bloqueado: z.boolean() })), { id: alvo, aparelho } = c.req.param(), db = c.env.DB, eu = c.get('usuario');
+    if (aparelho === eu.aparelho_id) throw new Falha(400, 'Este é o aparelho que você está usando agora.');
+    if (!eu.ve_dinheiro && (await db.prepare('SELECT ve_dinheiro v FROM usuarios WHERE id = ?').bind(alvo).first<{ v: number }>())?.v) throw NAO_MEXE();
+    const [r] = await db.batch([
+      db.prepare('UPDATE aparelhos SET bloqueado_em = ? WHERE id = ? AND usuario_id = ?').bind(bloqueado ? agora() : null, aparelho, alvo),
+      ...(bloqueado ? [db.prepare('DELETE FROM sessoes WHERE aparelho_id = (SELECT id FROM aparelhos WHERE id = ? AND usuario_id = ?)').bind(aparelho, alvo), db.prepare('DELETE FROM avisos_aparelhos WHERE aparelho_id = (SELECT id FROM aparelhos WHERE id = ? AND usuario_id = ?)').bind(aparelho, alvo)] : []),
+      auditar(c, bloqueado ? 'aparelho.bloqueado' : 'aparelho.liberado', aparelho),
+    ]);
+    if (!r!.meta.changes) throw new Falha(404, 'Aparelho não encontrado.');
+    return c.json({ ok: true });
+  })
   .post('/usuarios/:id/senha', async (c) => {
     const alvo = c.req.param('id'), d = await corpo(c, z.object({ senha: derivada }));
     if (alvo === c.get('usuario').id) throw new Falha(400, 'Para a sua conta, use "Trocar minha senha".');
+    // Senão bastaria trocar a senha do dono para entrar no lugar dele.
+    if (!c.get('usuario').ve_dinheiro && (await c.env.DB.prepare('SELECT ve_dinheiro v FROM usuarios WHERE id = ?').bind(alvo).first<{ v: number }>())?.v) throw NAO_MEXE();
     const sal = aleatorio(16);
     const [r] = await c.env.DB.batch([
       c.env.DB.prepare('UPDATE usuarios SET senha_sal = ?, senha_hash = ?, trocar_senha = 1 WHERE id = ?').bind(sal, await hashSenha(c.env, sal, d.senha), alvo),

@@ -1,6 +1,6 @@
 {
   "name": "rastreio-frota",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,7 +12,7 @@
     "build": "npm run preparar && vite build && vite build --config vite.central.ts && node scripts/empacotar.mjs",
     "banco:local": "wrangler d1 migrations apply DB --local --config wrangler.gerado.json",
     "dev": "npm run build && npm run banco:local && wrangler dev --config wrangler.gerado.json",
-    "test": "node --test testes/nucleo.test.ts testes/api.test.ts",
+    "test": "node --test --test-concurrency=1 testes/nucleo.test.ts testes/api.test.ts testes/loja.test.ts",
     "test:tela": "node --test --test-concurrency=1 testes/tela.test.ts testes/montador.test.ts testes/instalador.test.ts",
     "test:volume": "npm run preparar && node --test testes/volume.test.ts",
     "publicar": "wrangler d1 migrations apply DB --remote --config wrangler.gerado.json && wrangler deploy --config wrangler.gerado.json",

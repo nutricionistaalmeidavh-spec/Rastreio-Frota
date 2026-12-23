@@ -21,6 +21,14 @@
 - O horário e os dias de rastreio ficam em **Expediente**. Fora deles nada é gravado, salvo hora extra iniciada pela própria pessoa.
 - Em **Equipe**, baixe o **Termo de localização em PDF** de cada pessoa, recolha a assinatura e guarde. O texto é um modelo: peça para seu advogado ou contador revisar.
 
+**Loja no celular** (para quem usa o PDV)
+- Em **Dados e suporte**, **PDV da loja**, gere o código. No PC da loja, abra **Gestão > Configurações > App do dono** e informe o endereço e o código.
+- A tela **Loja** mostra vendas, caixa, contas, resultado e estoque, com a hora do último envio. Com o PC desligado, ficam os últimos números. Nada é alterado por aqui.
+- Em **Equipe**, marque quem pode ver vendas, contas e estoque. Outros administradores continuam cuidando só da equipe.
+- Em **Avisos**, toque em **Ligar avisos** em cada celular. No iPhone, instale o app na Tela de Início antes.
+- Em **Loja**, toque em uma OS da loja para agendar técnico, data e hora. Aparece **Aguardando a loja** até o PDV confirmar. Se alguém já tiver mudado a OS, o pedido é recusado e o motivo aparece.
+- Perdeu o celular? Em outro aparelho, abra **Equipe**, toque na pessoa e em **Bloquear** no aparelho perdido. Ele sai do sistema e não entra mais, nem com a senha certa. Se a senha pode ter sido vista, gere uma nova também.
+
 **Cópia dos dados**
 - Não é automática. Em **Dados e suporte**, use **Fazer cópia agora** e depois baixe.
 - Uma vez por mês é um bom ritmo. O arquivo tem dados de clientes: guarde em lugar seguro.
