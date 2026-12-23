@@ -1,0 +1,30 @@
+{
+  "nicho": "eletrica",
+  "marca": {"nome": "ArtiSys Campo", "cor": "#f5b301", "logo": null},
+  "rotulos": {"ordem": "OS", "ordens": "Ordens de serviço", "tecnico": "Eletricista", "tecnicos": "Eletricistas", "cliente": "Cliente", "clientes": "Clientes", "status": {"aberta": "Aberta", "agendada": "Agendada", "em_deslocamento": "A caminho", "em_atendimento": "Em atendimento", "concluida": "Concluída", "cancelada": "Cancelada"}},
+  "tiposServico": [
+    {"chave": "instalacao", "rotulo": "Instalação", "duracaoMin": 180},
+    {"chave": "manutencao", "rotulo": "Manutenção", "duracaoMin": 90},
+    {"chave": "quadro", "rotulo": "Quadro elétrico", "duracaoMin": 240},
+    {"chave": "vistoria", "rotulo": "Vistoria e orçamento", "duracaoMin": 60}
+  ],
+  "campos": [
+    {"chave": "local_tipo", "rotulo": "Tipo de local", "tipo": "selecao", "opcoes": ["Residencial", "Comercial", "Condomínio", "Industrial"], "grupo": "Local"},
+    {"chave": "tensao", "rotulo": "Tensão", "tipo": "selecao", "opcoes": ["127 V", "220 V", "127/220 V", "380 V"], "grupo": "Instalação"},
+    {"chave": "ligacao", "rotulo": "Ligação", "tipo": "selecao", "opcoes": ["Monofásica", "Bifásica", "Trifásica"], "grupo": "Instalação"},
+    {"chave": "qtd_pontos", "rotulo": "Pontos instalados", "tipo": "numero", "grupo": "Instalação", "obrigatorio": "concluir", "tipos": ["instalacao"]},
+    {"chave": "qtd_circuitos", "rotulo": "Circuitos no quadro", "tipo": "numero", "grupo": "Instalação", "obrigatorio": "concluir", "tipos": ["quadro"]},
+    {"chave": "defeito", "rotulo": "Defeito relatado", "tipo": "texto_longo", "grupo": "Atendimento", "obrigatorio": "criar", "tipos": ["manutencao"]},
+    {"chave": "metros_cabo", "rotulo": "Cabo usado (metros)", "tipo": "numero", "grupo": "Atendimento", "tipos": ["instalacao", "manutencao", "quadro"]},
+    {"chave": "servico_feito", "rotulo": "Serviço realizado", "tipo": "texto_longo", "grupo": "Atendimento", "obrigatorio": "concluir"}
+  ],
+  "checklist": [
+    {"chave": "desligado", "rotulo": "Circuito desligado e conferido sem tensão antes do serviço", "tipos": ["instalacao", "manutencao", "quadro"], "obrigatorio": true},
+    {"chave": "aperto", "rotulo": "Conexões e bornes reapertados", "tipos": ["quadro"], "obrigatorio": true},
+    {"chave": "identificado", "rotulo": "Circuitos identificados no quadro", "tipos": ["quadro"], "obrigatorio": true},
+    {"chave": "teste", "rotulo": "Funcionamento testado com o cliente", "tipos": ["instalacao", "manutencao", "quadro"], "obrigatorio": true},
+    {"chave": "dr", "rotulo": "DR testado, quando existe", "tipos": ["quadro", "manutencao"], "obrigatorio": false},
+    {"chave": "limpeza", "rotulo": "Local limpo e organizado", "tipos": [], "obrigatorio": false}
+  ],
+  "conclusao": {"assinatura": "opcional", "fotosMinimas": 0}
+}

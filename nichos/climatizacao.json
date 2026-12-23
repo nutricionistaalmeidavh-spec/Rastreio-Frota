@@ -1,0 +1,33 @@
+{
+  "nicho": "climatizacao",
+  "marca": {"nome": "ArtiSys Campo", "cor": "#f5b301", "logo": null},
+  "rotulos": {"ordem": "OS", "ordens": "Ordens de serviço", "tecnico": "Técnico", "tecnicos": "Técnicos", "cliente": "Cliente", "clientes": "Clientes", "status": {"aberta": "Aberta", "agendada": "Agendada", "em_deslocamento": "A caminho", "em_atendimento": "Em atendimento", "concluida": "Concluída", "cancelada": "Cancelada"}},
+  "tiposServico": [
+    {"chave": "instalacao", "rotulo": "Instalação", "duracaoMin": 240},
+    {"chave": "limpeza", "rotulo": "Limpeza", "duracaoMin": 90},
+    {"chave": "manutencao", "rotulo": "Manutenção", "duracaoMin": 120},
+    {"chave": "desinstalacao", "rotulo": "Desinstalação", "duracaoMin": 90},
+    {"chave": "vistoria", "rotulo": "Vistoria e orçamento", "duracaoMin": 60}
+  ],
+  "campos": [
+    {"chave": "local_tipo", "rotulo": "Tipo de local", "tipo": "selecao", "opcoes": ["Residencial", "Comercial", "Condomínio", "Industrial"], "grupo": "Local"},
+    {"chave": "ambiente", "rotulo": "Ambiente", "tipo": "texto", "grupo": "Aparelho"},
+    {"chave": "aparelho", "rotulo": "Aparelho (marca e modelo)", "tipo": "texto", "grupo": "Aparelho", "tipos": ["instalacao", "limpeza", "manutencao", "desinstalacao"]},
+    {"chave": "numero_serie", "rotulo": "Número de série", "tipo": "texto", "grupo": "Aparelho", "tipos": ["instalacao", "manutencao"]},
+    {"chave": "potencia", "rotulo": "Potência", "tipo": "selecao", "opcoes": ["9.000 BTU", "12.000 BTU", "18.000 BTU", "24.000 BTU", "30.000 BTU", "36.000 BTU ou mais"], "grupo": "Aparelho"},
+    {"chave": "gas", "rotulo": "Gás", "tipo": "selecao", "opcoes": ["R-410A", "R-32", "R-22", "Outro"], "grupo": "Aparelho", "tipos": ["instalacao", "manutencao"]},
+    {"chave": "defeito", "rotulo": "Defeito relatado", "tipo": "texto_longo", "grupo": "Atendimento", "obrigatorio": "criar", "tipos": ["manutencao"]},
+    {"chave": "pressao", "rotulo": "Pressão medida (psi)", "tipo": "numero", "grupo": "Atendimento", "tipos": ["instalacao", "manutencao"]},
+    {"chave": "metros_tubo", "rotulo": "Tubulação usada (metros)", "tipo": "numero", "grupo": "Atendimento", "tipos": ["instalacao"]},
+    {"chave": "servico_feito", "rotulo": "Serviço realizado", "tipo": "texto_longo", "grupo": "Atendimento", "obrigatorio": "concluir"}
+  ],
+  "checklist": [
+    {"chave": "vacuo", "rotulo": "Vácuo feito na tubulação", "tipos": ["instalacao"], "obrigatorio": true},
+    {"chave": "vazamento", "rotulo": "Vazamento conferido", "tipos": ["instalacao", "manutencao"], "obrigatorio": true},
+    {"chave": "dreno", "rotulo": "Dreno testado com água", "tipos": ["instalacao", "limpeza"], "obrigatorio": true},
+    {"chave": "gelando", "rotulo": "Aparelho gelando no fim do serviço", "tipos": ["instalacao", "limpeza", "manutencao"], "obrigatorio": true},
+    {"chave": "gas_recolhido", "rotulo": "Gás recolhido antes de retirar", "tipos": ["desinstalacao"], "obrigatorio": true},
+    {"chave": "limpeza", "rotulo": "Local limpo e organizado", "tipos": [], "obrigatorio": false}
+  ],
+  "conclusao": {"assinatura": "opcional", "fotosMinimas": 0}
+}

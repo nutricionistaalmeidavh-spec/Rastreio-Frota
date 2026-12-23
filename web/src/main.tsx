@@ -80,7 +80,7 @@ function App() {
   const tela = visita ? <Atendimento key={visita} id={visita} config={configCampo} /> : caminho === '/campo' || (!adm && caminho !== '/rastreio') ? <MeuDia config={configCampo} /> : caminho === '/rastreio' ? <MeuRastreio /> : caminho === '/mapa' ? <Mapa />
     : ordem ? <DetalheOrdem key={ordem} s={s} id={ordem} /> : caminho === '/' ? <Inicio s={s} /> : caminho === '/ordens' ? <Ordens s={s} /> : caminho === '/agenda' ? <Agenda s={s} />
     : caminho === '/relatorios' ? <Relatorios s={s} /> : caminho === '/dados' ? <Dados s={s} mudouLoja={() => void abrir()} />
-    : s.loja && caminho.startsWith('/loja') ? <Loja caminho={caminho} /> : adm && caminho === '/avisos' ? <Avisos />
+    : s.loja && caminho.startsWith('/loja') ? <Loja caminho={caminho} pode={!!s.usuario.aprova} /> : adm && caminho === '/avisos' ? <Avisos />
     : adm && caminho === '/clientes' ? <Clientes s={s} /> : adm && caminho === '/equipe' ? <Equipe s={s} />
     : adm && comRastreio && caminho === '/expediente' ? <Expediente key={s.revisaoConfig} s={s} mudou={configurou} />
     : <Vazio titulo="Página não encontrada"><Botao onClick={() => navegar('/')}>Ir para o início</Botao></Vazio>;

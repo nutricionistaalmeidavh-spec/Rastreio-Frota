@@ -1,7 +1,7 @@
 /** Ponte com o PDV da loja. O PDV sempre inicia a conversa e manda o retrato de cada assunto; aqui nada altera a loja. */
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { avisosDoCaixa, avisosDoEstoque, CHAVE, formatoDe, pedidoAgendar, pedidoNova, type Aviso, type Copia } from '../../core/loja.ts';
+import { avisosDeAprovacao, avisosDoCaixa, avisosDoEstoque, CHAVE, formatoDe, pedidoAgendar, pedidoAprovacao, pedidoAutorizar, pedidoDesconto, pedidoNova, type Aviso, type Copia } from '../../core/loja.ts';
 import { aplicarCampo, confirmar, execucao, prepararCampo } from '../campo-loja.ts';
 import { agora, auditar, corpo, Falha, id, lerConfig, soAdmin, type C, type Ctx } from '../base.ts';
 import { avisar } from '../avisos.ts';
@@ -61,6 +61,7 @@ export const pdv = new Hono<Ctx>()
     prontos.forEach((i, n) => {
       if (!r[n]!.results.length) return; // chegou atrasado: já havia versão mais nova
       if (i.chave === 'caixa') avisos.push(...avisosDoCaixa(i.dados as Copia['caixa'], Date.now()));
+      if (i.chave === 'aprovacoes') avisos.push(...avisosDeAprovacao(i.dados as Copia['aprovacoes'], Date.now()));
       if (i.chave === 'estoque_baixo') avisos.push(...avisosDoEstoque(antes ? JSON.parse(antes.json) : null, i.dados as Copia['estoque_baixo'], i.versao));
     });
     // O PDV não espera o aviso sair.
@@ -78,7 +79,7 @@ export const pdv = new Hono<Ctx>()
     return c.json({
       pedidos: results.map((p) => ({ id: p.id, tipo: p.tipo, quem: p.quem, dados: JSON.parse(p.json) })),
       // Diz ao PDV o que esta versão entende: um PDV mais novo não manda o que aqui ainda não existe.
-      recursos: ['campo'], tecnicos: gente.map((x) => x.nome), tipos: config.tiposServico.filter((x) => x.ativo).map((x) => ({ chave: x.chave, rotulo: x.rotulo, minutos: x.duracaoMin })),
+      recursos: ['campo', 'aprovar'], tecnicos: gente.map((x) => x.nome), tipos: config.tiposServico.filter((x) => x.ativo).map((x) => ({ chave: x.chave, rotulo: x.rotulo, minutos: x.duracaoMin })),
       campo: await execucao(db, config),
     });
   })
@@ -130,11 +131,12 @@ export const loja = new Hono<Ctx>()
     return c.body(`{"pdv":${JSON.stringify(await lerPdv(c))},"copia":${cru(results)}}`, 200, { 'content-type': 'application/json' });
   })
   .get('/loja/pedidos', veDinheiro, async (c) => {
-    const { results } = await c.env.DB.prepare("SELECT id, tipo, json, criado_em, respondido_em, aceito, resposta FROM loja_pedidos WHERE criado_em > ? AND tipo = 'os.agendar' ORDER BY criado_em DESC, rowid DESC LIMIT 50").bind(new Date(Date.now() - 7 * 864e5).toISOString()).all<any>();
+    const { results } = await c.env.DB.prepare("SELECT id, tipo, json, criado_em, respondido_em, aceito, resposta FROM loja_pedidos WHERE criado_em > ? AND tipo <> 'os.nova' ORDER BY criado_em DESC, rowid DESC LIMIT 50").bind(new Date(Date.now() - 7 * 864e5).toISOString()).all<any>();
     return c.json(results.map(({ json, ...p }) => ({ ...p, dados: JSON.parse(json) })));
   })
   .post('/loja/pedidos', veDinheiro, async (c) => {
-    const d = await corpo(c, z.object({ id, tipo: z.literal('os.agendar'), dados: pedidoAgendar })), db = c.env.DB;
+    const d = await corpo(c, z.discriminatedUnion('tipo', [z.object({ id, tipo: z.literal('os.agendar'), dados: pedidoAgendar }), z.object({ id, tipo: z.literal('os.desconto'), dados: pedidoDesconto }), z.object({ id, tipo: z.literal('os.autorizar'), dados: pedidoAutorizar }), z.object({ id, tipo: z.literal('aprovacao'), dados: pedidoAprovacao })])), db = c.env.DB;
+    if (d.tipo !== 'os.agendar' && !c.get('usuario').aprova) throw new Falha(403, 'Seu acesso não inclui aprovar pela loja.');
     if (!(await lerPdv(c))) throw new Falha(409, 'O PDV da loja não está ligado.');
     await db.batch([
       db.prepare('INSERT INTO loja_pedidos (id, tipo, json, usuario_id, criado_em) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(d.id, d.tipo, JSON.stringify(d.dados), c.get('usuario').id, agora()),

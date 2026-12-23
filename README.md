@@ -11,7 +11,7 @@ Um código só atende vários nichos. Cada cliente recebe a própria instalaçã
 | `core/` | Regras puras: configuração, status, validação dos campos |
 | `api/` | Worker (Hono) e banco D1 |
 | `web/` | Painel em React, adaptado ao celular |
-| `nichos/` | Modelos prontos (`cftv`, `frete`) |
+| `nichos/` | Modelos prontos (`cftv`, `informatica`, `eletrica`, `climatizacao`, `solar`, `frete`) |
 | `central/` e `montador/` | Montador: define e publica cada cliente pelo painel de licenças |
 | `clientes/demo` | Configuração da demonstração |
 | `migrations/` | Banco, sempre aditivo |

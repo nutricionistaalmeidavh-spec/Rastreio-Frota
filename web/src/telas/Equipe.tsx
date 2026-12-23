@@ -14,7 +14,7 @@ function SenhaPronta({ nome, email, senha }: { nome: string; email: string; senh
 
 function FormPessoa({ s, atual, equipes, aoFechar, mudou }: { s: Sessao; atual?: any; equipes: any[]; aoFechar: () => void; mudou: () => void }) {
   const [id] = useState(() => atual?.id ?? crypto.randomUUID()), [senha, setSenha] = useState('');
-  const [f, setF] = useState({ nome: atual?.nome ?? '', email: atual?.email ?? '', telefone: atual?.telefone ?? '', perfil: atual?.perfil ?? 'tecnico', equipe_id: atual?.equipe_id ?? '', ve_dinheiro: !!atual?.ve_dinheiro }), eu = atual?.id === s.usuario.id;
+  const [f, setF] = useState({ nome: atual?.nome ?? '', email: atual?.email ?? '', telefone: atual?.telefone ?? '', perfil: atual?.perfil ?? 'tecnico', equipe_id: atual?.equipe_id ?? '', ve_dinheiro: !!atual?.ve_dinheiro, aprova: !!atual?.aprova }), eu = atual?.id === s.usuario.id;
   const m = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const salvar = async (ativo: boolean) => {
     const d = { ...f, equipe_id: f.equipe_id || null };
@@ -32,7 +32,8 @@ function FormPessoa({ s, atual, equipes, aoFechar, mudou }: { s: Sessao; atual?:
         <Campo rotulo="Telefone">{(p) => <input {...p} type="tel" value={f.telefone} onChange={m('telefone')} />}</Campo>
         <Campo rotulo="Acesso">{(p) => <select {...p} disabled={eu} value={f.perfil} onChange={m('perfil')}><option value="tecnico">{s.config.rotulos.tecnico}</option><option value="admin">Administrador</option></select>}</Campo>
         <Campo rotulo="Equipe">{(p) => <select {...p} value={f.equipe_id} onChange={m('equipe_id')}><option value="">Sem equipe</option>{equipes.filter((x) => x.ativo || x.id === f.equipe_id).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>}</Campo>
-        {f.perfil === 'admin' && !!s.usuario.ve_dinheiro && <label className="marcar inteiro"><input type="checkbox" disabled={eu} checked={f.ve_dinheiro} onChange={(e) => setF({ ...f, ve_dinheiro: e.target.checked })} />Pode ver vendas, contas e estoque da loja</label>}
+        {f.perfil === 'admin' && !!s.usuario.ve_dinheiro && <label className="marcar inteiro"><input type="checkbox" disabled={eu} checked={f.ve_dinheiro} onChange={(e) => setF({ ...f, ve_dinheiro: e.target.checked, aprova: e.target.checked && f.aprova })} />Pode ver vendas, contas e estoque da loja</label>}
+        {f.perfil === 'admin' && f.ve_dinheiro && !!s.usuario.aprova && <label className="marcar inteiro"><input type="checkbox" disabled={eu} checked={f.aprova} onChange={(e) => setF({ ...f, aprova: e.target.checked })} />Pode aprovar descontos e orçamentos da loja</label>}
       </div>{atual && s.config.rastreio.ativo && <Botao tipo="leve" ocupado={termo.ocupado} onClick={() => termo.submeter()}><FileText size={16} />Termo de localização em PDF</Botao>}{atual && <Aparelhos id={id} />}{(e ?? termo.erro) && <Alerta>{(e ?? termo.erro)!.message}</Alerta>}
         <div className="acoes fixas">{atual && !eu && <><Botao tipo="leve" ocupado={des.ocupado} onClick={() => des.submeter()}>{atual.ativo ? 'Desativar' : 'Reativar'}</Botao><Botao tipo="leve" ocupado={nova.ocupado} onClick={() => nova.submeter()}>Gerar nova senha</Botao></>}<Botao type="submit" ocupado={ocupado}>Salvar</Botao></div></form>}
     </Dialogo>
