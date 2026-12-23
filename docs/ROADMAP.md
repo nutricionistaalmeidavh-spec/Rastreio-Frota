@@ -67,7 +67,9 @@ O PDV (MarketPDV) é o dono dos dados. Aqui fica uma cópia, só para consulta.
 - [x] Permissão separada para ver o dinheiro. Suporte e quem não tem a permissão não chegam nesses dados
 - [x] Avisos com o app fechado: atendimento atrasado, conta que vence hoje, caixa com diferença e produto abaixo do mínimo
 - [ ] Conferir os avisos em Android e iPhone reais
-- [ ] Bloquear um celular perdido sem trocar a senha da pessoa
+- [x] Bloquear um celular perdido sem trocar a senha da pessoa
+- [x] Fila de pedidos para a loja, com confirmação do PDV. Primeiro uso: agendar uma OS da loja pelo celular
+- [x] Vendas de hoje e dinheiro no caixa no Início
 - [ ] Receber do PDV as OS autorizadas e devolver a execução
 
 Ideias para depois: cobrança e licença por instalação, aviso automático quando uma instalação ficar sem sinal.

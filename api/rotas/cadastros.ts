@@ -67,6 +67,22 @@ export const equipe = new Hono<Ctx>().use(soAdmin)
     if (!r!.meta.changes) throw new Falha(404, 'Pessoa não encontrada.');
     return c.json({ ok: true });
   })
+  .get('/usuarios/:id/aparelhos', async (c) => {
+    const r = await c.env.DB.prepare('SELECT id, nome, criado_em, visto_em, bloqueado_em, EXISTS (SELECT 1 FROM sessoes s WHERE s.aparelho_id = a.id AND s.expira_em > ?) conectado FROM aparelhos a WHERE usuario_id = ? ORDER BY visto_em DESC LIMIT 20').bind(agora(), c.req.param('id')).all<any>();
+    return c.json(r.results.map((a) => ({ ...a, este: a.id === c.get('usuario').aparelho_id })));
+  })
+  .put('/usuarios/:id/aparelhos/:aparelho', async (c) => {
+    const { bloqueado } = await corpo(c, z.object({ bloqueado: z.boolean() })), { id: alvo, aparelho } = c.req.param(), db = c.env.DB, eu = c.get('usuario');
+    if (aparelho === eu.aparelho_id) throw new Falha(400, 'Este é o aparelho que você está usando agora.');
+    if (!eu.ve_dinheiro && (await db.prepare('SELECT ve_dinheiro v FROM usuarios WHERE id = ?').bind(alvo).first<{ v: number }>())?.v) throw NAO_MEXE();
+    const [r] = await db.batch([
+      db.prepare('UPDATE aparelhos SET bloqueado_em = ? WHERE id = ? AND usuario_id = ?').bind(bloqueado ? agora() : null, aparelho, alvo),
+      ...(bloqueado ? [db.prepare('DELETE FROM sessoes WHERE aparelho_id = (SELECT id FROM aparelhos WHERE id = ? AND usuario_id = ?)').bind(aparelho, alvo), db.prepare('DELETE FROM avisos_aparelhos WHERE aparelho_id = (SELECT id FROM aparelhos WHERE id = ? AND usuario_id = ?)').bind(aparelho, alvo)] : []),
+      auditar(c, bloqueado ? 'aparelho.bloqueado' : 'aparelho.liberado', aparelho),
+    ]);
+    if (!r!.meta.changes) throw new Falha(404, 'Aparelho não encontrado.');
+    return c.json({ ok: true });
+  })
   .post('/usuarios/:id/senha', async (c) => {
     const alvo = c.req.param('id'), d = await corpo(c, z.object({ senha: derivada }));
     if (alvo === c.get('usuario').id) throw new Falha(400, 'Para a sua conta, use "Trocar minha senha".');

@@ -10,12 +10,16 @@ export const formatos = {
     fechados: z.array(z.object({ id: z.string().max(80), operador: t, em: n, esperado: n, contado: n, diferenca: n })).max(20),
   }),
   contas: z.object({ pagar: z.object({ total: n, vencidas: n, lista: z.array(conta).max(300) }), receber: z.object({ total: n, vencidas: n, lista: z.array(conta).max(300) }) }),
-  os: z.object({ abertas: n, cobrar: n, valorCobrar: n, sinal: n, lista: z.array(z.object({ numero: n, cliente: t, situacao: t, total: n, falta: n })).max(100) }),
+  os: z.object({ abertas: n, cobrar: n, valorCobrar: n, sinal: n, lista: z.array(z.object({ id: z.string().max(80), numero: n, cliente: t, servico: t, situacao: t, tecnico: t, quando: n.nullable(), agendavel: z.boolean(), total: n, falta: n })).max(100) }),
   estoque_baixo: z.object({ itens: z.array(z.object({ id: z.string().max(80), nome: t, disponivel: n, minimo: n })).max(300) }),
   vendas: z.object({ total: n, custo: n, semCusto: n, quantidade: n, dias: z.array(z.object({ dia, total: n, quantidade: n })).max(31), formas: z.array(z.object({ nome: t, total: n })).max(12), produtos: z.array(z.object({ nome: t, total: n, qtd: n })).max(20) }),
   resultado: z.object({ linhas: z.array(z.object({ id: t, nome: t, valor: n, nivel: n })).max(30), avisos: z.array(z.string().max(300)).max(10) }),
   estoque: z.object({ paginas: n, itens: z.array(z.object({ id: z.string().max(80), codigo: t, nome: t, un: z.enum(['un', 'kg']), prateleira: n, reservado: n, minimo: n })).max(500) }),
 };
+/** Agendar uma OS da loja. `antes` é o que o dono via: se a loja mudou nesse meio-tempo, o PDV recusa em vez de passar por cima. */
+const marcado = z.object({ tecnico: z.string().trim().max(80), quando: n.positive().max(8.64e15).nullable() });
+export const pedidoAgendar = z.object({ os: z.string().min(1).max(80), numero: n, novo: marcado, antes: marcado });
+export type PedidoAgendar = z.infer<typeof pedidoAgendar>;
 export type Copia = { [K in keyof typeof formatos]: z.infer<(typeof formatos)[K]> };
 export const formatoDe = (chave: string) => formatos[chave.split(':')[0] as keyof typeof formatos];
 

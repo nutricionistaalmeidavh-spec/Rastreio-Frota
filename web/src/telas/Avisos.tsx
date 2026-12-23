@@ -5,6 +5,10 @@ import { Alerta, Botao, Carregando, Falhou, feito, Seta, useEnvio, Vazio } from 
 const de64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const compativel = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
+/** Depois de sair e entrar de novo, liga os avisos deste celular à sessão nova. */
+export async function manterAvisos() {
+  try { if (!compativel() || Notification.permission !== 'granted') return; const s = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription(); if (s) await api('/avisos/aparelho', 'POST', { endpoint: s.endpoint }); } catch { /* tenta de novo na próxima abertura */ }
+}
 export function Avisos() {
   const { dados, erro, recarregar } = useDados<{ id: string; titulo: string; texto: string; rota: string; em: string }[]>('/avisos'), [insc, setInsc] = useState<PushSubscription | null | undefined>(undefined);
   useEffect(() => { if (!compativel()) return setInsc(null); void navigator.serviceWorker.getRegistration().then((r) => r?.pushManager.getSubscription()).then((s) => setInsc(s ?? null)).catch(() => setInsc(null)); }, []);

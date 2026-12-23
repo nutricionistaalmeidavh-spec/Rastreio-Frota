@@ -26,7 +26,8 @@
 - A tela **Loja** mostra vendas, caixa, contas, resultado e estoque, com a hora do último envio. Com o PC desligado, ficam os últimos números. Nada é alterado por aqui.
 - Em **Equipe**, marque quem pode ver vendas, contas e estoque. Outros administradores continuam cuidando só da equipe.
 - Em **Avisos**, toque em **Ligar avisos** em cada celular. No iPhone, instale o app na Tela de Início antes.
-- Perdeu o celular? Troque a sua senha: os outros aparelhos são desconectados.
+- Em **Loja**, toque em uma OS da loja para agendar técnico, data e hora. Aparece **Aguardando a loja** até o PDV confirmar. Se alguém já tiver mudado a OS, o pedido é recusado e o motivo aparece.
+- Perdeu o celular? Em outro aparelho, abra **Equipe**, toque na pessoa e em **Bloquear** no aparelho perdido. Ele sai do sistema e não entra mais, nem com a senha certa. Se a senha pode ter sido vista, gere uma nova também.
 
 **Cópia dos dados**
 - Não é automática. Em **Dados e suporte**, use **Fazer cópia agora** e depois baixe.

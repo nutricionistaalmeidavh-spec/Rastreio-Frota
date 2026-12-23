@@ -114,6 +114,38 @@ test('regras dos avisos', () => {
   assert.equal(avisosDasContas({ pagar: { total: 1, vencidas: 0, lista: [{ id: '1', nome: 'x', quem: '', vence: '2027-01-02', falta: 1 }] }, receber: { total: 0, vencidas: 0, lista: [] } }, '2027-01-01').length, 0);
 });
 
+test('pedido do dono espera na fila até o PDV responder, sem duplicar', async () => {
+  const id = u(), dados = { os: 'os1', numero: 1, novo: { tecnico: 'Rafael', quando: Date.now() + 864e5 }, antes: { tecnico: '', quando: null } }, p = { id, tipo: 'os.agendar', dados };
+  assert.equal((await gestor.chamar('POST', '/loja/pedidos', p)).status, 403); assert.equal((await gestor.chamar('GET', '/loja/pedidos')).status, 403);
+  assert.equal((await dona.chamar('POST', '/loja/pedidos', { ...p, tipo: 'produto.preco' })).status, 400);
+  assert.equal((await dona.chamar('POST', '/loja/pedidos', p)).status, 201); assert.equal((await dona.chamar('POST', '/loja/pedidos', p)).status, 201, 'toque duplo');
+  assert.equal((await pdv('pedidos', { respostas: [] }, `pdv_${'0'.repeat(64)}`)).status, 401);
+  const r = await pdv('pedidos', { respostas: [] }); assert.deepEqual(r.corpo.pedidos.map((x: any) => [x.id, x.tipo, x.quem, x.dados.novo.tecnico]), [[id, 'os.agendar', 'Dona', 'Rafael']]);
+  assert.equal((await pdv('pedidos', { respostas: [] })).corpo.pedidos.length, 1, 'sem resposta, continua na fila');
+  assert.equal((await pdv('pedidos', { respostas: [{ id, aceito: false, texto: 'A OS 1 já tinha sido mudada' }] })).corpo.pedidos.length, 0);
+  await pdv('pedidos', { respostas: [{ id, aceito: true, texto: 'outra' }] });
+  const l = (await dona.chamar('GET', '/loja/pedidos')).corpo; assert.equal(l.length, 1); assert.deepEqual([l[0].aceito, l[0].resposta], [0, 'A OS 1 já tinha sido mudada'], 'vale a primeira resposta');
+});
+
+test('celular perdido: bloqueia só o aparelho, na hora, e a senha certa não basta', async () => {
+  const ua = { 'user-agent': 'Mozilla/5.0 (Linux; Android 15) Chrome/130' }, jarro = () => { const q = cliente(s.base); return (m: string, rota: string, corpo?: unknown) => q.chamar(m, rota, corpo, ua); };
+  const entrar = async (q: ReturnType<typeof jarro>) => q('POST', '/entrar', { email: G, senha: await derivarSenha(G, S2) }), perdido = jarro(), outro = jarro();
+  assert.equal((await entrar(perdido)).status, 200); assert.equal((await entrar(outro)).status, 200); assert.equal((await outro('GET', '/eu')).status, 200);
+  await perdido('POST', '/avisos/aparelho', { endpoint: 'https://fcm.googleapis.com/fcm/send/perdido' });
+  const lista = async () => (await dona.chamar('GET', `/usuarios/${ids.gestor}/aparelhos`)).corpo as any[];
+  await perdido('POST', '/sair', {}); assert.equal((await entrar(perdido)).status, 200); const antes = (await lista()).length;
+  await perdido('GET', '/eu'); const alvo = (await lista())[0]; assert.equal(alvo.nome, 'Android, Chrome'); assert.equal(alvo.conectado, 1); assert.equal((await lista()).length, antes, 'entrar de novo não cria outro aparelho');
+  const rota = `/usuarios/${ids.gestor}/aparelhos/${alvo.id}`;
+  assert.equal((await perdido('PUT', rota, { bloqueado: true })).status, 400, 'não bloqueia o que está usando');
+  assert.equal((await dona.chamar('PUT', `/usuarios/${ids.dona}/aparelhos/${alvo.id}`, { bloqueado: true })).status, 404);
+  assert.equal((await dona.chamar('PUT', rota, { bloqueado: true })).status, 200);
+  assert.equal((await perdido('GET', '/eu')).status, 401); const r = await entrar(perdido); assert.equal(r.status, 403); assert.match(r.corpo.erro, /bloqueado/); assert.equal((await perdido('GET', '/ordens')).status, 401);
+  assert.equal((await outro('GET', '/eu')).status, 200, 'o outro aparelho da pessoa continua');
+  assert.equal((await dona.chamar('PUT', rota, { bloqueado: false })).status, 200); assert.equal((await entrar(perdido)).status, 200);
+  const daDona = ((await dona.chamar('GET', `/usuarios/${ids.dona}/aparelhos`)).corpo as any[])[0];
+  assert.equal((await gestor.chamar('PUT', `/usuarios/${ids.dona}/aparelhos/${daDona.id}`, { bloqueado: true })).status, 403, 'quem não vê o dinheiro não mexe no aparelho da dona');
+});
+
 test('trocar de computador ou desligar derruba a chave antiga e apaga a cópia', async () => {
   const velho = token; token = (await ligar()).corpo.token;
   assert.equal((await pdv('enviar', { itens: [] }, velho)).status, 401);

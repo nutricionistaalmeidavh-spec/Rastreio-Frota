@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Copy, FileText, Plus } from 'lucide-react';
 import { derivarSenha } from '../../../core/senha.ts';
-import { api, useDados } from '../api.ts';
+import { api, quandoFoi, useDados } from '../api.ts';
 import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, feito, Pessoa, Seta, useEnvio } from '../ui.tsx';
 import type { Sessao } from './Ordens.tsx';
 
@@ -33,10 +33,21 @@ function FormPessoa({ s, atual, equipes, aoFechar, mudou }: { s: Sessao; atual?:
         <Campo rotulo="Acesso">{(p) => <select {...p} disabled={eu} value={f.perfil} onChange={m('perfil')}><option value="tecnico">{s.config.rotulos.tecnico}</option><option value="admin">Administrador</option></select>}</Campo>
         <Campo rotulo="Equipe">{(p) => <select {...p} value={f.equipe_id} onChange={m('equipe_id')}><option value="">Sem equipe</option>{equipes.filter((x) => x.ativo || x.id === f.equipe_id).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select>}</Campo>
         {f.perfil === 'admin' && !!s.usuario.ve_dinheiro && <label className="marcar inteiro"><input type="checkbox" disabled={eu} checked={f.ve_dinheiro} onChange={(e) => setF({ ...f, ve_dinheiro: e.target.checked })} />Pode ver vendas, contas e estoque da loja</label>}
-      </div>{atual && s.config.rastreio.ativo && <Botao tipo="leve" ocupado={termo.ocupado} onClick={() => termo.submeter()}><FileText size={16} />Termo de localização em PDF</Botao>}{(e ?? termo.erro) && <Alerta>{(e ?? termo.erro)!.message}</Alerta>}
+      </div>{atual && s.config.rastreio.ativo && <Botao tipo="leve" ocupado={termo.ocupado} onClick={() => termo.submeter()}><FileText size={16} />Termo de localização em PDF</Botao>}{atual && <Aparelhos id={id} />}{(e ?? termo.erro) && <Alerta>{(e ?? termo.erro)!.message}</Alerta>}
         <div className="acoes fixas">{atual && !eu && <><Botao tipo="leve" ocupado={des.ocupado} onClick={() => des.submeter()}>{atual.ativo ? 'Desativar' : 'Reativar'}</Botao><Botao tipo="leve" ocupado={nova.ocupado} onClick={() => nova.submeter()}>Gerar nova senha</Botao></>}<Botao type="submit" ocupado={ocupado}>Salvar</Botao></div></form>}
     </Dialogo>
   );
+}
+
+/** A pergunta nasce no fim da janela, atrás do botão fixo: traz para a vista. */
+const mostrar = (e: HTMLElement | null) => e?.scrollIntoView({ block: 'center' });
+function Aparelhos({ id }: { id: string }) {
+  const { dados, erro, recarregar } = useDados<any[]>(`/usuarios/${id}/aparelhos`), [alvo, setAlvo] = useState<any>(null);
+  const { ocupado, erro: falha, submeter } = useEnvio(async () => { await api(`/usuarios/${id}/aparelhos/${alvo.id}`, 'PUT', { bloqueado: !alvo.bloqueado_em }); setAlvo(null); await recarregar(); feito(alvo.bloqueado_em ? 'Aparelho liberado' : 'Aparelho bloqueado'); });
+  if (erro) return <Alerta>{erro}</Alerta>;
+  if (!dados?.length) return null;
+  return <section className="aparelhos"><h3>Aparelhos</h3>{falha && <Alerta>{falha.message}</Alerta>}<ul className="fatos">{dados.map((a) => <li key={a.id}><span><strong>{a.nome}</strong><small>{a.este ? 'Este aparelho' : a.bloqueado_em ? `Bloqueado ${quandoFoi(a.bloqueado_em)}` : `${a.conectado ? 'Conectado' : 'Desconectado'}, aberto ${quandoFoi(a.visto_em)}`}</small></span>{!a.este && <Botao tipo="leve" onClick={() => setAlvo(a)}>{a.bloqueado_em ? 'Liberar' : 'Bloquear'}</Botao>}</li>)}</ul>
+    {alvo && <div className="aviso confirma" ref={mostrar}><p>{alvo.bloqueado_em ? <>Liberar <strong>{alvo.nome}</strong>? A pessoa poderá entrar nele de novo.</> : <>Bloquear <strong>{alvo.nome}</strong>? Ele sai do sistema na próxima vez que se conectar e não entra mais, nem com a senha certa. Se a senha pode ter sido vista, gere uma nova também.</>}</p><div className="barra"><Botao tipo="leve" onClick={() => setAlvo(null)}>Voltar</Botao><Botao tipo={alvo.bloqueado_em ? 'principal' : 'perigo'} ocupado={ocupado} onClick={() => submeter()}>{alvo.bloqueado_em ? 'Liberar' : 'Bloquear'}</Botao></div></div>}</section>;
 }
 
 function FormEquipe({ atual, aoFechar, mudou }: { atual?: any; aoFechar: () => void; mudou: () => void }) {

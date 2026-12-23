@@ -3,6 +3,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { normalizarEmail } from '../../core/senha.ts';
 import { agora, auditar, corpo, Falha, lerConfig, semIcone, type C, type Ctx, type Usuario } from '../base.ts';
+import { identificar } from '../aparelhos.ts';
 import { aleatorio, hashSenha, iguais, sha256 } from '../seguranca.ts';
 
 export const COOKIE = '__Host-sessao';
@@ -11,11 +12,11 @@ export const derivada = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Senha inválida
 export const email = z.string().trim().max(160).transform(normalizarEmail).pipe(z.email('E-mail inválido'));
 
 async function abrirSessao(c: C, usuarioId: string) {
-  const token = aleatorio();
+  const aparelho = await identificar(c, usuarioId), token = aleatorio();
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM sessoes WHERE expira_em < ?').bind(agora()),
-    c.env.DB.prepare('INSERT INTO sessoes (id_hash, usuario_id, expira_em) VALUES (?,?,?)')
-      .bind(await sha256(token), usuarioId, new Date(Date.now() + DIAS * 864e5).toISOString()),
+    c.env.DB.prepare('INSERT INTO sessoes (id_hash, usuario_id, expira_em, aparelho_id) VALUES (?,?,?,?)')
+      .bind(await sha256(token), usuarioId, new Date(Date.now() + DIAS * 864e5).toISOString(), aparelho),
   ]);
   setCookie(c, COOKIE, token, { path: '/', secure: true, httpOnly: true, sameSite: 'Strict', maxAge: DIAS * 86400 });
 }
@@ -38,7 +39,7 @@ export async function exigirSessao(c: C, next: () => Promise<void>) {
   if (!token) throw new Falha(401, 'Entre para continuar.');
   const hash = await sha256(token);
   const u = await c.env.DB.prepare(
-    `SELECT u.id, u.nome, u.email, u.perfil, u.equipe_id, u.trocar_senha, u.ve_dinheiro, s.suporte_id suporte FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
+    `SELECT u.id, u.nome, u.email, u.perfil, u.equipe_id, u.trocar_senha, u.ve_dinheiro, s.aparelho_id, s.suporte_id suporte FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
      WHERE s.id_hash = ? AND s.expira_em > ? AND u.ativo = 1`).bind(hash, agora()).first<Usuario>();
   if (!u) throw new Falha(401, 'Sua sessão terminou. Entre de novo.');
   c.set('usuario', u); c.set('sessao', hash);
@@ -93,6 +94,8 @@ export const conta = new Hono<Ctx>()
   .get('/eu', async (c) => {
     const { config, revisao } = await lerConfig(c.env.DB);
     const u = c.get('usuario');
+    // Quem já estava dentro antes desta versão ganha identidade ao abrir o app; os outros só atualizam a última vez.
+    if (!u.suporte) { const a = await identificar(c, u.id); if (a !== u.aparelho_id) await c.env.DB.prepare('UPDATE sessoes SET aparelho_id = ? WHERE id_hash = ?').bind(a, c.get('sessao')).run(); }
     // Quem administra e também vai a campo: tem celular conectado.
     const cel = u.perfil === 'admin' && !!(await c.env.DB.prepare('SELECT 1 FROM dispositivos WHERE usuario_id = ? AND ativo = 1').bind(u.id).first());
     const temLoja = !!u.ve_dinheiro && u.perfil === 'admin' && !u.suporte && !!(await c.env.DB.prepare('SELECT 1 FROM loja_pdv LIMIT 1').first());

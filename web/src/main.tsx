@@ -18,8 +18,8 @@ import { Clientes } from './telas/Clientes.tsx';
 import { Entrar, Moldura, TrocarSenha } from './telas/Entrar.tsx';
 import { Dados } from './telas/Dados.tsx';
 import { Relatorios } from './telas/Relatorios.tsx';
-import { Loja } from './telas/Loja.tsx';
-import { Avisos } from './telas/Avisos.tsx';
+import { Loja, LojaNoInicio } from './telas/Loja.tsx';
+import { Avisos, manterAvisos } from './telas/Avisos.tsx';
 import { Equipe } from './telas/Equipe.tsx';
 import { DetalheOrdem, Linha, Ordens, type Sessao } from './telas/Ordens.tsx';
 import { Expediente } from './telas/Expediente.tsx';
@@ -35,6 +35,7 @@ function Inicio({ s }: { s: Sessao }) {
       <header className="topo"><div><h1>Olá, {s.usuario.nome.split(' ')[0]}</h1><p className="sub">{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></header>
       {r.dados.atrasadas > 0 && <button className="alerta ir" onClick={() => navegar('/ordens', { situacao: 'atrasadas' })}><TriangleAlert size={18} aria-hidden /><span>{r.dados.atrasadas === 1 ? 'Um atendimento passou do horário' : `${r.dados.atrasadas} atendimentos passaram do horário`}</span><ChevronRight size={18} aria-hidden /></button>}
       <div className="numeros">{(['aberta', 'agendada', 'em_deslocamento', 'em_atendimento'] as Status[]).map((k) => <button key={k} className={`s-${k}`} onClick={() => navegar('/ordens', { situacao: k })}><b className={r.dados.porStatus[k] ? '' : 'nada'}>{r.dados.porStatus[k] ?? 0}</b><span>{rot.status[k]}</span></button>)}</div>
+      {s.loja && <LojaNoInicio />}
       <h2>Hoje</h2>
       {h.dados.marcadas.length ? <div className="lista">{h.dados.marcadas.map((o: any) => <Linha key={o.id} o={o} config={s.config} porHora />)}</div>
         : <Vazio titulo="Nada marcado para hoje">{adm && total === 0 && <ol className="passos"><li><button className="link" onClick={() => navegar('/equipe')}>Cadastre a equipe</button></li><li><button className="link" onClick={() => navegar('/ordens')}>Crie a primeira {rot.ordem}</button></li></ol>}</Vazio>}
@@ -47,7 +48,7 @@ function App() {
   const [inicio, setInicio] = useState<any>(null), [s, setS] = useState<Sessao | null>(null), [erro, setErro] = useState(''), [conta, setConta] = useState(false), [mais, setMais] = useState(false), caminho = useCaminho();
   const abrir = useCallback(async () => {
     setErro('');
-    try { const x = await api<Sessao>('/eu'); aplicarCor(x.config.marca.cor); document.title = x.config.marca.nome; setS(x); void iniciar(x.usuario.id); void gravar((g) => { g.put(x, 'sessao'); }).catch(() => {}); }
+    try { const x = await api<Sessao>('/eu'); aplicarCor(x.config.marca.cor); document.title = x.config.marca.nome; setS(x); if (x.usuario.perfil === 'admin') void manterAvisos(); void iniciar(x.usuario.id); void gravar((g) => { g.put(x, 'sessao'); }).catch(() => {}); }
     catch (e) {
       const st = (e as ErroApi).status;
       // Sem internet: abre com o que ficou guardado neste celular.

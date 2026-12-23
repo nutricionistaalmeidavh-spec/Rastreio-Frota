@@ -32,15 +32,17 @@ export async function republicar(base: string, mudar: (c: any) => any) {
 }
 
 export function cliente(base: string) {
-  let cookie = '';
+  // Sessão e identidade do aparelho são cookies separados, como no navegador.
+  const jarro = new Map<string, string>(), cookies = () => [...jarro].map(([k, v]) => `${k}=${v}`).join('; ');
   const chamar = async (metodo: string, rota: string, corpo?: unknown, cab: Record<string, string> = {}) => {
     const r = await fetch(`${base}/api${rota}`, {
-      method: metodo, headers: { origin: base, cookie, ...(corpo ? { 'content-type': 'application/json' } : {}), ...cab }, body: corpo ? JSON.stringify(corpo) : undefined,
+      method: metodo, headers: { origin: base, cookie: cookies(), ...(corpo ? { 'content-type': 'application/json' } : {}), ...cab }, body: corpo ? JSON.stringify(corpo) : undefined,
     });
-    const novo = r.headers.get('set-cookie'); if (novo) cookie = novo.split(';')[0]!;
+    const novos = r.headers.getSetCookie(), novo = novos.length ? novos.join('\n') : null;
+    for (const x of novos) { const [k, v] = x.split(';')[0]!.split('=') as [string, string]; if (v) jarro.set(k, v); else jarro.delete(k); }
     return { status: r.status, corpo: (await r.json()) as any, cookie: novo };
   };
-  const enviar = async (rota: string, corpo: Uint8Array) => { const r = await fetch(`${base}/api${rota}`, { method: 'PUT', headers: { origin: base, cookie }, body: corpo as BodyInit }); return { status: r.status, corpo: (await r.json()) as any }; };
-  const baixar = (rota: string) => fetch(`${base}/api${rota}`, { headers: { cookie } });
+  const enviar = async (rota: string, corpo: Uint8Array) => { const r = await fetch(`${base}/api${rota}`, { method: 'PUT', headers: { origin: base, cookie: cookies() }, body: corpo as BodyInit }); return { status: r.status, corpo: (await r.json()) as any }; };
+  const baixar = (rota: string) => fetch(`${base}/api${rota}`, { headers: { cookie: cookies() } });
   return { chamar, enviar, baixar, entrar: async (email: string, senha: string) => chamar('POST', '/entrar', { email, senha: await derivarSenha(email, senha) }) };
 }

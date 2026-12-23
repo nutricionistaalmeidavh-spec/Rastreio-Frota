@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Copy, Search } from 'lucide-react';
-import type { Copia } from '../../../core/loja.ts';
+import { CalendarClock, ChevronRight, Copy, Search } from 'lucide-react';
+import type { Copia, PedidoAgendar } from '../../../core/loja.ts';
 import { reais } from '../../../core/loja.ts';
-import { api, hora, navegar, quandoFoi, useDados, useGuardado } from '../api.ts';
-import { Alerta, Botao, Carregando, Falhou, feito, Info, useEnvio, Vazio } from '../ui.tsx';
+import { api, hora, navegar, paraCampo, quandoFoi, useDados, useGuardado } from '../api.ts';
+import { Alerta, Botao, Campo, Carregando, Dialogo, Falhou, feito, Info, useEnvio, Vazio } from '../ui.tsx';
 
 type Pdv = { nome: string; criado_em: string; ultimo_envio: string | null } | null;
 type Resposta = { pdv: Pdv; copia: Record<string, { em: string; dados: any } | undefined> };
@@ -54,11 +54,47 @@ function Hoje() {
         {!!v?.formas.length && <ul className="barras">{v.formas.map((f) => <li key={f.nome}><span>{f.nome}</span><b>{reais(f.total)}</b><i style={{ width: `${Math.max(1, (f.total / maior) * 100)}%` }} /></li>)}</ul>}</section>
       <section className="cartao"><h2>Caixas</h2>{cx.abertos.length ? <ul className="fatos">{cx.abertos.map((c, i) => <li key={i}><span><strong>{c.operador}</strong><small>Aberto {quandoFoi(new Date(c.desde).toISOString())}, {c.vendas} {c.vendas === 1 ? 'venda' : 'vendas'}</small></span><b>{reais(c.dinheiro)}</b></li>)}</ul> : <p className="sub">Nenhum caixa aberto agora.</p>}
         {cx.fechados.length > 0 && <><h3>Últimos fechamentos</h3><ul className="fatos">{cx.fechados.slice(0, 5).map((c) => <li key={c.id}><span><strong>{c.operador}</strong><small>{quandoFoi(new Date(c.em).toISOString())}, contou {reais(c.contado)}</small></span><b className={c.diferenca ? 'erro' : ''}>{c.diferenca === 0 ? 'Certo' : `${c.diferenca < 0 ? 'Falta' : 'Sobra'} ${reais(Math.abs(c.diferenca))}`}</b></li>)}</ul></>}</section>
-      {os && (os.abertas > 0 || os.cobrar > 0) && <section className="cartao"><h2 className="com-info">Ordens da loja<Info sobre="as ordens da loja">São as OS criadas no PDV. As da equipe na rua ficam no menu de ordens.</Info></h2><p>{os.abertas} em andamento{os.cobrar > 0 && <>, <strong>{os.cobrar} para cobrar ({reais(os.valorCobrar)})</strong></>}.{os.sinal > 0 && ` Sinal já recebido: ${reais(os.sinal)}.`}</p>
-        <ul className="fatos">{os.lista.slice(0, 8).map((o) => <li key={o.numero}><span><strong>OS {o.numero}, {o.cliente}</strong><small>{o.situacao}</small></span><b>{reais(o.total)}</b></li>)}</ul></section>}
+      {os && (os.abertas > 0 || os.cobrar > 0) && <section className="cartao ordens-loja"><h2 className="com-info">Ordens da loja<Info sobre="as ordens da loja">São as OS criadas no PDV. As da equipe na rua ficam no menu de ordens.</Info></h2><p>{os.abertas} em andamento{os.cobrar > 0 && <>, <strong>{os.cobrar} para cobrar ({reais(os.valorCobrar)})</strong></>}.{os.sinal > 0 && ` Sinal já recebido: ${reais(os.sinal)}.`}</p>
+        <OrdensLoja lista={os.lista} /></section>}
       {!!v?.produtos.length && <section className="cartao"><h2>Mais vendidos no mês</h2><ol className="rank">{v.produtos.slice(0, 8).map((x) => <li key={x.nome}><span>{x.nome}</span><b>{reais(x.total)}</b></li>)}</ol></section>}
     </div>
   </>;
+}
+
+type OrdemLoja = Copia['os']['lista'][number];
+type Pedido = { id: string; tipo: string; dados: PedidoAgendar; criado_em: string; respondido_em: string | null; aceito: number | null; resposta: string | null };
+const iso = (ms: number | null) => (ms ? new Date(ms).toISOString() : null);
+function OrdensLoja({ lista }: { lista: OrdemLoja[] }) {
+  const p = useVivo<Pedido[]>('/loja/pedidos'), [aberta, setAberta] = useState<OrdemLoja | null>(null), [todas, setTodas] = useState(false);
+  const ultimo = (id: string) => p.dados?.find((x) => x.dados.os === id), espera = p.dados?.some((x) => !x.respondido_em), { recarregar } = p;
+  // Enquanto a loja não responde, confere mais vezes.
+  useEffect(() => { if (!espera) return; const t = setInterval(() => void recarregar(), 5000); return () => clearInterval(t); }, [espera, recarregar]);
+  return <><ul className="fatos">{(todas ? lista : lista.slice(0, 8)).map((o) => {
+    const u = ultimo(o.id), rec = u && u.aceito === 0 && Date.now() - Date.parse(u.respondido_em!) < 864e5 ? u.resposta : null;
+    return <li key={o.id}><button className="ordem-loja" disabled={!o.agendavel} onClick={() => setAberta(o)}><span><strong>OS {o.numero}, {o.cliente}</strong><small>{o.situacao}{o.tecnico && `, ${o.tecnico}`}{o.quando ? `, ${quandoFoi(iso(o.quando))}` : o.agendavel ? ', sem data' : ''}</small>
+      {u && !u.respondido_em && <small className="espera">Aguardando a loja: {u.dados.novo.tecnico || 'sem técnico'}, {u.dados.novo.quando ? quandoFoi(iso(u.dados.novo.quando)) : 'sem data'}</small>}{rec && <small className="erro">Não foi aceito. {rec}.</small>}</span><b>{reais(o.total)}</b>{o.agendavel && <ChevronRight size={18} aria-hidden />}</button></li>; })}</ul>
+    {lista.length > 8 && !todas && <Botao tipo="leve" onClick={() => setTodas(true)}>Ver todas ({lista.length})</Botao>}
+    {aberta && <Agendar o={aberta} esperando={!!ultimo(aberta.id) && !ultimo(aberta.id)!.respondido_em} aoFechar={() => setAberta(null)} mudou={p.recarregar} />}</>;
+}
+function Agendar({ o, esperando, aoFechar, mudou }: { o: OrdemLoja; esperando: boolean; aoFechar: () => void; mudou: () => Promise<void> }) {
+  const [id] = useState(() => crypto.randomUUID()), { dados: r } = useDados('/responsaveis'), [tecnico, setTecnico] = useState(o.tecnico), [quando, setQuando] = useState(paraCampo(iso(o.quando)));
+  const { ocupado, erro, submeter } = useEnvio(async () => {
+    const ms = quando ? new Date(quando).getTime() : null, dados: PedidoAgendar = { os: o.id, numero: o.numero, novo: { tecnico: tecnico.trim(), quando: ms }, antes: { tecnico: o.tecnico, quando: o.quando } };
+    if (ms && ms !== o.quando && ms < Date.now()) throw new Error('Escolha um horário que ainda não passou.');
+    await api('/loja/pedidos', 'POST', { id, tipo: 'os.agendar', dados }); await mudou(); aoFechar(); feito('Enviado para a loja');
+  });
+  return <Dialogo titulo={`Agendar OS ${o.numero}`} aoFechar={aoFechar}><form className="form" onSubmit={submeter}><p><strong>{o.cliente}</strong><br />{o.servico}</p>
+    {esperando && <p className="aviso">Já há um agendamento desta OS esperando a loja. O novo só vale se for enviado depois da resposta.</p>}
+    <div className="grade"><Campo rotulo="Técnico">{(p) => <><input {...p} list="tecnicos-loja" maxLength={80} value={tecnico} onChange={(e) => setTecnico(e.target.value)} /><datalist id="tecnicos-loja">{(r?.pessoas ?? []).filter((x: any) => x.perfil === 'tecnico').map((x: any) => <option key={x.id} value={x.nome} />)}</datalist></>}</Campo><Campo rotulo="Data e hora">{(p) => <input {...p} type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} />}</Campo></div>
+    <p className="sub">A mudança vale quando o PDV da loja confirmar. Com o PC desligado, ela espera.</p>{erro && <Alerta>{erro.message}</Alerta>}<div className="acoes fixas"><Botao type="submit" ocupado={ocupado} disabled={esperando || (tecnico.trim() === o.tecnico && quando === paraCampo(iso(o.quando)))}><CalendarClock size={17} />Agendar</Botao></div></form></Dialogo>;
+}
+
+/** Resumo no Início: vendido hoje e dinheiro no caixa. */
+export function LojaNoInicio() {
+  const mes = mesDe(0), { dados: d } = useVivo<Resposta>(`/loja/dados?chaves=caixa,vendas:${mes}`), cx = d?.copia.caixa?.dados as Copia['caixa'] | undefined, v = d?.copia[`vendas:${mes}`]?.dados as Copia['vendas'] | undefined;
+  if (!cx) return null;
+  const h = v?.dias.find((x) => x.dia === civil(new Date()));
+  return <><header className="topo menor"><h2>Loja</h2><button className="link" onClick={() => navegar('/loja')}>Ver tudo</button></header><div className="numeros dois dinheiro"><button onClick={() => navegar('/loja')}><b>{reais(h?.total ?? 0)}</b><span>Vendido hoje</span></button><button onClick={() => navegar('/loja')}><b>{cx.abertos.length ? reais(cx.abertos.reduce((s, c) => s + c.dinheiro, 0)) : 'Fechado'}</b><span>{cx.abertos.length ? 'Dinheiro no caixa' : 'Caixa'}</span></button></div><Situacao pdv={d!.pdv} /></>;
 }
 
 function Dias({ dias }: { dias: Copia['vendas']['dias'] }) {

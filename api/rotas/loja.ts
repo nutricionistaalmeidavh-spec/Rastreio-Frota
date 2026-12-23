@@ -1,8 +1,8 @@
 /** Ponte com o PDV da loja. O PDV sempre inicia a conversa e manda o retrato de cada assunto; aqui nada altera a loja. */
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { avisosDoCaixa, avisosDoEstoque, CHAVE, formatoDe, type Aviso, type Copia } from '../../core/loja.ts';
-import { agora, auditar, corpo, Falha, soAdmin, type C, type Ctx } from '../base.ts';
+import { avisosDoCaixa, avisosDoEstoque, CHAVE, formatoDe, pedidoAgendar, type Aviso, type Copia } from '../../core/loja.ts';
+import { agora, auditar, corpo, Falha, id, soAdmin, type C, type Ctx } from '../base.ts';
 import { avisar } from '../avisos.ts';
 import { enderecoValido } from '../../core/push.ts';
 import { chavePublica } from '../push.ts';
@@ -36,20 +36,20 @@ export const pdv = new Hono<Ctx>()
     if (!ok) { await registrarErro(c, chaves); throw new Falha(403, 'Código incorreto ou vencido. Gere outro no app.'); }
     const token = `pdv_${aleatorio()}`, id = crypto.randomUUID();
     await db.batch([
-      db.prepare('DELETE FROM loja_pdv'), db.prepare('DELETE FROM loja_copia'), db.prepare('DELETE FROM loja_codigos'),
+      db.prepare('DELETE FROM loja_pdv'), db.prepare('DELETE FROM loja_copia'), db.prepare('DELETE FROM loja_codigos'), db.prepare('DELETE FROM loja_pedidos'),
       db.prepare('INSERT INTO loja_pdv (id, nome, token_hash, criado_em) VALUES (?,?,?,?)').bind(id, d.loja, await sha256(token), t),
       db.prepare("INSERT INTO auditoria (usuario_id, acao, alvo, em) VALUES (?, 'loja.ligada', ?, ?)").bind(ok.criado_por, d.loja, t),
     ]);
     return c.json({ token }, 201);
   })
   .post('/pdv/enviar', async (c) => {
-    const id = await daLoja(c), db = c.env.DB, t = agora();
+    const loja = await daLoja(c), db = c.env.DB, t = agora();
     const { itens } = await corpo(c, z.object({ itens: z.array(z.object({ chave: z.string().regex(CHAVE), versao: z.number().int().positive(), dados: z.unknown() })).max(20) }));
     const prontos = itens.map((i) => { const r = formatoDe(i.chave).safeParse(i.dados); if (!r.success) throw new Falha(400, `Conteúdo inválido em ${i.chave}. Atualize o PDV e este sistema.`); return { ...i, dados: r.data }; });
     const antes = prontos.some((i) => i.chave === 'estoque_baixo') ? await db.prepare("SELECT json FROM loja_copia WHERE chave = 'estoque_baixo'").first<{ json: string }>() : null;
     const r = await db.batch<{ chave: string }>([
       ...prontos.map((i) => db.prepare('INSERT INTO loja_copia (chave, versao, json, recebido_em) VALUES (?,?,?,?) ON CONFLICT(chave) DO UPDATE SET versao = excluded.versao, json = excluded.json, recebido_em = excluded.recebido_em WHERE excluded.versao > loja_copia.versao RETURNING chave').bind(i.chave, i.versao, JSON.stringify(i.dados), t)),
-      db.prepare('UPDATE loja_pdv SET ultimo_envio = ? WHERE id = ?').bind(t, id),
+      db.prepare('UPDATE loja_pdv SET ultimo_envio = ? WHERE id = ?').bind(t, loja),
     ]);
     const avisos: Aviso[] = [];
     prontos.forEach((i, n) => {
@@ -61,9 +61,17 @@ export const pdv = new Hono<Ctx>()
     c.executionCtx.waitUntil(avisar(c.env, avisos));
     return c.json({ ok: true });
   })
+  // O PDV pergunta de meio em meio minuto. O pedido só sai da fila quando ele responde.
+  .post('/pdv/pedidos', async (c) => {
+    await daLoja(c);
+    const { respostas } = await corpo(c, z.object({ respostas: z.array(z.object({ id: z.string().max(64), aceito: z.boolean(), texto: z.string().max(300) })).max(20).default([]) })), db = c.env.DB, t = agora();
+    if (respostas.length) await db.batch(respostas.map((r) => db.prepare('UPDATE loja_pedidos SET respondido_em = ?, aceito = ?, resposta = ? WHERE id = ? AND respondido_em IS NULL').bind(t, +r.aceito, r.texto, r.id)));
+    const { results } = await db.prepare('SELECT p.id, p.tipo, p.json, u.nome quem FROM loja_pedidos p JOIN usuarios u ON u.id = p.usuario_id WHERE p.respondido_em IS NULL ORDER BY p.criado_em, p.rowid LIMIT 20').all<any>();
+    return c.json({ pedidos: results.map((p) => ({ id: p.id, tipo: p.tipo, quem: p.quem, dados: JSON.parse(p.json) })) });
+  })
   .post('/pdv/desligar', async (c) => {
     const id = await daLoja(c), db = c.env.DB;
-    await db.batch([db.prepare('DELETE FROM loja_pdv WHERE id = ?').bind(id), db.prepare('DELETE FROM loja_copia'), db.prepare("INSERT INTO auditoria (acao, em) VALUES ('loja.desligada_no_pdv', ?)").bind(agora())]);
+    await db.batch([db.prepare('DELETE FROM loja_pdv WHERE id = ?').bind(id), db.prepare('DELETE FROM loja_copia'), db.prepare('DELETE FROM loja_pedidos'), db.prepare("INSERT INTO auditoria (acao, em) VALUES ('loja.desligada_no_pdv', ?)").bind(agora())]);
     return c.json({ ok: true });
   });
 
@@ -84,13 +92,26 @@ export const loja = new Hono<Ctx>()
     const { results } = await c.env.DB.prepare("SELECT chave, json, recebido_em FROM loja_copia WHERE chave >= 'estoque:' AND chave < 'estoque;' AND CAST(substr(chave, 9) AS INTEGER) < (SELECT json ->> 'paginas' FROM loja_copia WHERE chave = 'estoque:0')").all<any>();
     return c.body(`{"pdv":${JSON.stringify(await lerPdv(c))},"copia":${cru(results)}}`, 200, { 'content-type': 'application/json' });
   })
+  .get('/loja/pedidos', veDinheiro, async (c) => {
+    const { results } = await c.env.DB.prepare('SELECT id, tipo, json, criado_em, respondido_em, aceito, resposta FROM loja_pedidos WHERE criado_em > ? ORDER BY criado_em DESC, rowid DESC LIMIT 50').bind(new Date(Date.now() - 7 * 864e5).toISOString()).all<any>();
+    return c.json(results.map(({ json, ...p }) => ({ ...p, dados: JSON.parse(json) })));
+  })
+  .post('/loja/pedidos', veDinheiro, async (c) => {
+    const d = await corpo(c, z.object({ id, tipo: z.literal('os.agendar'), dados: pedidoAgendar })), db = c.env.DB;
+    if (!(await lerPdv(c))) throw new Falha(409, 'O PDV da loja não está ligado.');
+    await db.batch([
+      db.prepare('INSERT INTO loja_pedidos (id, tipo, json, usuario_id, criado_em) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(d.id, d.tipo, JSON.stringify(d.dados), c.get('usuario').id, agora()),
+      db.prepare('DELETE FROM loja_pedidos WHERE criado_em < ?').bind(new Date(Date.now() - 60 * 864e5).toISOString()),
+    ]);
+    return c.json({ ok: true }, 201);
+  })
   .post('/loja/codigo', veDinheiro, async (c) => {
     const codigo = novoCodigo(), exp = new Date(Date.now() + 15 * 60e3).toISOString(), db = c.env.DB;
     await db.batch([db.prepare('DELETE FROM loja_codigos'), db.prepare('INSERT INTO loja_codigos (codigo_hash, criado_por, expira_em) VALUES (?,?,?)').bind(await sha256(codigo), c.get('usuario').id, exp), auditar(c, 'loja.codigo', null)]);
     return c.json({ codigo: `${codigo.slice(0, 4)}-${codigo.slice(4)}`, endereco: new URL(c.req.url).origin, expira_em: exp }, 201);
   })
   .delete('/loja', veDinheiro, async (c) => {
-    await c.env.DB.batch([c.env.DB.prepare('DELETE FROM loja_pdv'), c.env.DB.prepare('DELETE FROM loja_copia'), c.env.DB.prepare('DELETE FROM loja_codigos'), auditar(c, 'loja.desligada', null)]);
+    await c.env.DB.batch([c.env.DB.prepare('DELETE FROM loja_pdv'), c.env.DB.prepare('DELETE FROM loja_copia'), c.env.DB.prepare('DELETE FROM loja_codigos'), c.env.DB.prepare('DELETE FROM loja_pedidos'), auditar(c, 'loja.desligada', null)]);
     return c.json({ ok: true });
   })
   .get('/avisos', soAdmin, async (c) => {
@@ -102,7 +123,7 @@ export const loja = new Hono<Ctx>()
   .post('/avisos/aparelho', soAdmin, async (c) => {
     if (c.get('usuario').suporte) throw new Falha(403, 'O acesso de suporte não recebe avisos.');
     const { endpoint } = await corpo(c, z.object({ endpoint: z.string().max(1000).refine(enderecoValido, 'Este navegador não é compatível com avisos.') }));
-    await c.env.DB.prepare('INSERT INTO avisos_aparelhos (endpoint, usuario_id, criado_em) VALUES (?,?,?) ON CONFLICT(endpoint) DO UPDATE SET usuario_id = excluded.usuario_id').bind(endpoint, c.get('usuario').id, agora()).run();
+    await c.env.DB.prepare('INSERT INTO avisos_aparelhos (endpoint, usuario_id, criado_em, aparelho_id) VALUES (?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET usuario_id = excluded.usuario_id, aparelho_id = excluded.aparelho_id').bind(endpoint, c.get('usuario').id, agora(), c.get('usuario').aparelho_id ?? null).run();
     return c.json({ ok: true });
   })
   .delete('/avisos/aparelho', soAdmin, async (c) => {

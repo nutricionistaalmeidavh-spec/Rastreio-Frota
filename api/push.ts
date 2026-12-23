@@ -1,5 +1,5 @@
 /** Aviso no celular (Web Push). O envio vai sem conteúdo: o app acorda e busca o texto com a própria sessão, então nada da loja passa pelo serviço do navegador. */
-import type { Env } from './base.ts';
+import { agora, type Env } from './base.ts';
 import { lerEstado } from './backup.ts';
 import { autorizacao, b64 } from '../core/push.ts';
 
@@ -25,7 +25,7 @@ async function chaves(env: Env): Promise<{ publica: string; privada: CryptoKey }
 export const chavePublica = async (env: Env) => (await chaves(env)).publica;
 
 export async function acordar(env: Env, soDinheiro: boolean) {
-  const { results } = await env.DB.prepare(`SELECT a.endpoint FROM avisos_aparelhos a JOIN usuarios u ON u.id = a.usuario_id WHERE u.ativo = 1 AND u.perfil = 'admin' ${soDinheiro ? 'AND u.ve_dinheiro = 1' : ''} LIMIT 30`).all<{ endpoint: string }>();
+  const { results } = await env.DB.prepare(`SELECT a.endpoint FROM avisos_aparelhos a JOIN usuarios u ON u.id = a.usuario_id WHERE u.ativo = 1 AND u.perfil = 'admin' ${soDinheiro ? 'AND u.ve_dinheiro = 1' : ''} AND EXISTS (SELECT 1 FROM sessoes s WHERE s.aparelho_id = a.aparelho_id AND s.usuario_id = a.usuario_id AND s.expira_em > ?) LIMIT 30`).bind(agora()).all<{ endpoint: string }>();
   if (!results.length) return;
   const k = await chaves(env), mortos: string[] = [];
   await Promise.all(results.map(async ({ endpoint }) => {
