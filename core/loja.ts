@@ -1,7 +1,7 @@
 /** Formato do que o PDV envia. Dinheiro em centavos, quantidade em milésimos, datas civis AAAA-MM-DD. */
 import { z } from 'zod';
 
-export const CHAVE = /^(caixa|contas|os|campo|estoque_baixo|(vendas|resultado):\d{4}-\d{2}|estoque:\d{1,3})$/;
+export const CHAVE = /^(caixa|contas|os|campo|aprovacoes|estoque_baixo|(vendas|resultado):\d{4}-\d{2}|estoque:\d{1,3})$/;
 const n = z.number().int(), t = z.string().max(200), dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const ident = z.string().min(1).max(80);
 const conta = z.object({ id: z.string().max(80), nome: t, quem: t, vence: dia, falta: n });
@@ -11,7 +11,11 @@ export const formatos = {
     fechados: z.array(z.object({ id: z.string().max(80), operador: t, em: n, esperado: n, contado: n, diferenca: n })).max(20),
   }),
   contas: z.object({ pagar: z.object({ total: n, vencidas: n, lista: z.array(conta).max(300) }), receber: z.object({ total: n, vencidas: n, lista: z.array(conta).max(300) }) }),
-  os: z.object({ abertas: n, cobrar: n, valorCobrar: n, sinal: n, lista: z.array(z.object({ id: z.string().max(80), numero: n, cliente: t, servico: t, situacao: t, tecnico: t, quando: n.nullable(), agendavel: z.boolean(), total: n, falta: n })).max(100) }),
+  os: z.object({ abertas: n, cobrar: n, valorCobrar: n, sinal: n, lista: z.array(z.object({ id: z.string().max(80), numero: n, cliente: t, servico: t, situacao: t, tecnico: t, quando: n.nullable(), agendavel: z.boolean(), total: n, falta: n,
+    /** Só em orçamento aberto: o que o dono precisa para decidir. `falta`: o que a regra da loja exige receber antes. */
+    orcamento: z.object({ itens: z.array(z.object({ nome: t, qtd: n, valor: n })).max(40), desconto: n.min(0), lucro: n, semCusto: z.boolean(), falta: n.min(0) }).optional() })).max(100) }),
+  /** Alguém na loja está esperando o dono responder agora. */
+  aprovacoes: z.object({ itens: z.array(z.object({ id: ident, quem: t, motivo: z.string().max(300), dados: z.array(z.object({ nome: z.string().max(40), valor: z.string().max(300) })).max(8), em: n, vence: n })).max(20) }),
   /** OS autorizadas para a equipe da rua. Sem custo nem preço; `receber` só vem quando a loja deixa receber no cliente. */
   campo: z.object({
     os: z.array(z.object({
@@ -31,6 +35,15 @@ const marcado = z.object({ tecnico: z.string().trim().max(80), quando: n.positiv
 export const pedidoAgendar = z.object({ os: z.string().min(1).max(80), numero: n, novo: marcado, antes: marcado });
 /** Serviço novo que o técnico encontrou na rua. A loja recebe como orçamento. */
 export const pedidoNova = z.object({ cliente: z.string().trim().min(1, 'Informe o cliente').max(120), telefone: z.string().trim().max(30), endereco: z.string().trim().max(200), servico: z.string().trim().min(3, 'Descreva o serviço').max(1000), tecnico: z.string().max(80).default('') });
+/** O dono decide sobre o valor que viu: se a loja mudou o orçamento depois, o PDV recusa e pede para conferir de novo. */
+const visto = z.object({ total: n.min(0), desconto: n.min(0) });
+const os = { os: z.string().min(1).max(80), numero: n, antes: visto };
+export const pedidoDesconto = z.object({ ...os, desconto: n.min(0) });
+export const pedidoAutorizar = z.object({ ...os, por: z.string().trim().min(1, 'Informe quem autorizou').max(120), como: z.enum(['loja', 'telefone', 'whatsapp', 'assinatura']), semPagamento: z.boolean().default(false) });
+export const pedidoAprovacao = z.object({ aprovacao: ident, aceito: z.boolean(), motivo: z.string().trim().max(200).default('') });
+export type PedidoDesconto = z.infer<typeof pedidoDesconto>;
+export type PedidoAutorizar = z.input<typeof pedidoAutorizar>;
+export type PedidoAprovacao = z.input<typeof pedidoAprovacao>;
 export type PedidoAgendar = z.infer<typeof pedidoAgendar>;
 export type Copia = { [K in keyof typeof formatos]: z.infer<(typeof formatos)[K]> };
 export const formatoDe = (chave: string) => formatos[chave.split(':')[0] as keyof typeof formatos];
@@ -49,6 +62,8 @@ export function avisosDoEstoque(antes: Copia['estoque_baixo'] | null, depois: Co
   const ja = new Set(antes.itens.map((i) => i.id)), novos = depois.itens.filter((i) => !ja.has(i.id));
   return novos.length ? [{ id: `estoque:${versao}`, dinheiro: true, titulo: novos.length === 1 ? 'Produto abaixo do mínimo' : `${novos.length} produtos abaixo do mínimo`, texto: lista(novos.map((i) => i.nome)), rota: '/loja/estoque' }] : [];
 }
+export const avisosDeAprovacao = (c: Copia['aprovacoes'], agora: number): Aviso[] => c.itens.filter((i) => i.vence > agora)
+  .map((i) => ({ id: `aprovar:${i.id}`, dinheiro: true, titulo: `${i.quem} pede aprovação`, texto: [i.motivo, i.dados.find((d) => d.nome === 'Fica por') && `Fica por ${i.dados.find((d) => d.nome === 'Fica por')!.valor}`].filter(Boolean).join('. '), rota: '/loja' }));
 export function avisosDasContas(c: Copia['contas'], hoje: string): Aviso[] {
   const vence = c.pagar.lista.filter((x) => x.vence === hoje);
   return vence.length ? [{ id: `contas:${hoje}`, dinheiro: true, titulo: vence.length === 1 ? 'Uma conta vence hoje' : `${vence.length} contas vencem hoje`, texto: `${reais(vence.reduce((s, x) => s + x.falta, 0))}: ${lista(vence.map((x) => x.nome))}`, rota: '/loja/contas' }] : [];

@@ -73,6 +73,8 @@ O PDV (MarketPDV) é o dono dos dados. Aqui fica uma cópia, só para consulta.
 - [x] Receber do PDV as OS autorizadas, sem valores, e devolver a execução inteira, mesmo feita sem internet
 - [x] Peças da loja no atendimento: usei menos, usei outra. Pagamento no cliente, se a loja permitir
 - [x] Técnico pede uma OS nova à loja
+- [x] Dono aprova descontos e exceções pelo celular, vê o lucro estimado e autoriza orçamentos. Acesso próprio, separado de ver o dinheiro
+- [x] Modelos de informática, elétrica, ar-condicionado e energia solar
 - [ ] Conferir um atendimento completo em Android e iPhone reais
 
 Ideias para depois: cobrança e licença por instalação, aviso automático quando uma instalação ficar sem sinal.

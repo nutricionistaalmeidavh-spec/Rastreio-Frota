@@ -14,6 +14,8 @@ test('todos os nichos são válidos e só citam tipos que existem', () => {
   for (const f of readdirSync('nichos')) {
     const c = ler(f), tipos = new Set(c.tiposServico.map((t) => t.chave));
     for (const campo of c.campos) for (const t of campo.tipos) assert.ok(tipos.has(t), `${f}: ${campo.chave} cita ${t}`);
+    for (const i of c.checklist) for (const t of i.tipos) assert.ok(tipos.has(t), `${f}: ${i.chave} cita ${t}`);
+    assert.equal(c.nicho, f.replace('.json', ''));
   }
 });
 

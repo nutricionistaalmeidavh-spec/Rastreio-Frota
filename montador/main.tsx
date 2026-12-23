@@ -12,7 +12,7 @@ import { BASE, dados, type Ficha, type Lista as TLista } from './dados.ts';
 import { Personalizar } from './Personalizar.tsx';
 import { Publicar } from './Publicar.tsx';
 
-const NICHOS: Record<string, string> = { cftv: 'Câmeras e segurança', frete: 'Fretes' }, nicho = (n: string) => NICHOS[n] ?? n;
+const NICHOS: Record<string, string> = { cftv: 'Câmeras e segurança', informatica: 'Informática e redes', eletrica: 'Elétrica', climatizacao: 'Ar-condicionado', solar: 'Energia solar', frete: 'Fretes' }, nicho = (n: string) => NICHOS[n] ?? n;
 const SITUACAO = { rascunho: 'não publicado', mudou: 'mudanças a publicar', versao_nova: 'versão nova disponível', em_dia: 'em dia' };
 const identificador = (nome: string) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '');
 

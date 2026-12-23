@@ -5,7 +5,7 @@ import { configSchema, type Config } from '../core/config.ts';
 import type { Perfil } from '../core/ordens.ts';
 
 export type Env = { DB: D1Database; ASSETS: Fetcher; FOTOS?: R2Bucket; CODIGO_PRIMEIRO_ACESSO?: string; SEGREDO_SENHAS?: string; CENTRAL_URL?: string };
-export type Usuario = { id: string; nome: string; email: string; perfil: Perfil; equipe_id: string | null; trocar_senha: number; ve_dinheiro: number; aparelho_id?: string | null; suporte?: string | null };
+export type Usuario = { id: string; nome: string; email: string; perfil: Perfil; equipe_id: string | null; trocar_senha: number; ve_dinheiro: number; aprova: number; aparelho_id?: string | null; suporte?: string | null };
 export type Ctx = { Bindings: Env; Variables: { usuario: Usuario; sessao: string } };
 export type C = Context<Ctx>;
 

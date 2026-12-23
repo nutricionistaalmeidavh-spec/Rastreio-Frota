@@ -23,10 +23,13 @@
 
 **Loja no celular** (para quem usa o PDV)
 - Em **Dados e suporte**, **PDV da loja**, gere o código. No PC da loja, abra **Gestão > Configurações > App do dono** e informe o endereço e o código.
-- A tela **Loja** mostra vendas, caixa, contas, resultado e estoque, com a hora do último envio. Com o PC desligado, ficam os últimos números. Nada é alterado por aqui.
+- A tela **Loja** mostra vendas, caixa, contas, resultado e estoque, com a hora do último envio. Com o PC desligado, ficam os últimos números. O que você pede por aqui só vale quando o PDV confirma.
 - Em **Equipe**, marque quem pode ver vendas, contas e estoque. Outros administradores continuam cuidando só da equipe.
 - Em **Avisos**, toque em **Ligar avisos** em cada celular. No iPhone, instale o app na Tela de Início antes.
 - Em **Loja**, toque em uma OS da loja para agendar técnico, data e hora. Aparece **Aguardando a loja** até o PDV confirmar. Se alguém já tiver mudado a OS, o pedido é recusado e o motivo aparece.
+- **Aprovar pela loja:** quando alguém precisa de aprovação, chega um aviso e o pedido aparece no topo de **Loja**, com o valor. Toque em **Aprovar** ou **Recusar** (dá para escrever o motivo). O pedido vale 30 minutos.
+- **Orçamentos:** toque em uma OS em orçamento para ver os itens, o total e o lucro estimado. Dá para agendar, dar desconto e autorizar.
+- Em **Equipe**, marque quem pode aprovar. É um acesso à parte de ver os números, e só quem já aprova pode liberar.
 - **OS da loja no celular do técnico:** a OS autorizada no PDV aparece em **Meu dia** de quem tem o mesmo nome no PDV. Ela não pode ser mudada pelo escritório aqui: quem manda é a loja.
 - O técnico marca as peças que usou, o que sobrou e o que usou além. Se a loja permitir, registra o que recebeu do cliente. Funciona sem internet; o envio segue depois.
 - **Pedir OS à loja:** o técnico manda o cliente e o serviço, e a loja recebe como orçamento. Precisa de internet.

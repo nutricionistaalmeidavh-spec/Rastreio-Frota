@@ -127,6 +127,24 @@ test('pedido do dono espera na fila até o PDV responder, sem duplicar', async (
   const l = (await dona.chamar('GET', '/loja/pedidos')).corpo; assert.equal(l.length, 1); assert.deepEqual([l[0].aceito, l[0].resposta], [0, 'A OS 1 já tinha sido mudada'], 'vale a primeira resposta');
 });
 
+test('aprovar pela loja é um acesso à parte, e o pedido chega como aviso uma vez', async () => {
+  const ap = u(), item = { id: ap, quem: 'Ana', motivo: 'Desconto de R$ 50,00 na OS 7 precisa de aprovação', dados: [{ nome: 'Fica por', valor: 'R$ 300,00' }], em: Date.now(), vence: Date.now() + 18e5 };
+  assert.deepEqual((await pdv('pedidos', {})).corpo.recursos, ['campo', 'aprovar']);
+  assert.equal((await enviar({ aprovacoes: { itens: [item] } })).status, 200); await esperar(async () => ((await dona.chamar('GET', '/avisos')).corpo as any[]).some((a) => a.titulo === 'Ana pede aprovação' && /Fica por R\$ 300,00/.test(a.texto)));
+  await enviar({ aprovacoes: { itens: [item, { ...item, id: u(), vence: Date.now() - 1 }] } }); await new Promise((r) => setTimeout(r, 300)); assert.equal(((await dona.chamar('GET', '/avisos')).corpo as any[]).filter((a) => /pede aprovação/.test(a.titulo)).length, 1);
+  assert.equal((await dona.chamar('GET', '/loja/dados?chaves=aprovacoes')).corpo.copia.aprovacoes.dados.itens.length, 2);
+  const p = { nome: 'Gestor', perfil: 'admin', equipe_id: null, ativo: true }, sim = { id: u(), tipo: 'aprovacao', dados: { aprovacao: ap, aceito: true } };
+  assert.equal((await dona.chamar('PUT', `/usuarios/${ids.gestor}`, { ...p, ve_dinheiro: true })).status, 200);
+  assert.equal((await gestor.chamar('GET', '/loja')).status, 200); assert.equal((await gestor.chamar('POST', '/loja/pedidos', sim)).status, 403, 'ver não é aprovar');
+  assert.equal((await gestor.chamar('PUT', `/usuarios/${ids.gestor}`, { ...p, ve_dinheiro: true, aprova: true })).status, 403, 'não se promove'); assert.equal((await gestor.chamar('POST', `/usuarios/${ids.dona}/senha`, { senha: await derivarSenha(A, 'tomada-de-conta') })).status, 403, 'nem toma a conta de quem aprova'); assert.equal((await gestor.chamar('PUT', `/usuarios/${ids.dona}`, { ...p, nome: 'Dona', ve_dinheiro: true })).status, 403);
+  assert.equal((await dona.chamar('POST', '/loja/pedidos', sim)).status, 201);
+  const antes = { total: 35000, desconto: 0 }; for (const [tipo, dados, st] of [['os.desconto', { os: 'a', numero: 1, desconto: 100, antes }, 201], ['os.desconto', { os: 'a', numero: 1, desconto: -1, antes }, 400], ['os.autorizar', { os: 'a', numero: 1, por: 'Paulo', como: 'telefone', antes }, 201], ['os.autorizar', { os: 'a', numero: 1, por: '', como: 'telefone', antes }, 400], ['os.autorizar', { os: 'a', numero: 1, por: 'x', como: 'garantia', antes }, 400]] as const) assert.equal((await dona.chamar('POST', '/loja/pedidos', { id: u(), tipo, dados })).status, st, tipo);
+  const f = (await pdv('pedidos', {})).corpo.pedidos; assert.deepEqual(f.map((x: any) => x.tipo).sort(), ['aprovacao', 'os.autorizar', 'os.desconto']); await pdv('pedidos', { respostas: f.map((x: any) => ({ id: x.id, aceito: true, texto: 'ok' })) });
+  assert.equal((await dona.chamar('PUT', `/usuarios/${ids.gestor}`, { ...p, ve_dinheiro: true, aprova: true })).status, 200); assert.equal((await gestor.chamar('POST', '/loja/pedidos', { ...sim, id: u() })).status, 201);
+  assert.equal((await dona.chamar('PUT', `/usuarios/${ids.gestor}`, { ...p, ve_dinheiro: false, aprova: true })).status, 200); assert.deepEqual(((await dona.chamar('GET', '/usuarios')).corpo as any[]).filter((x) => x.id === ids.gestor).map((x) => [x.ve_dinheiro, x.aprova]), [[0, 0]], 'sem ver, não aprova');
+  const l = (await pdv('pedidos', {})).corpo.pedidos; await pdv('pedidos', { respostas: l.map((x: any) => ({ id: x.id, aceito: true, texto: 'ok' })) });
+});
+
 test('celular perdido: bloqueia só o aparelho, na hora, e a senha certa não basta', async () => {
   const ua = { 'user-agent': 'Mozilla/5.0 (Linux; Android 15) Chrome/130' }, jarro = () => { const q = cliente(s.base); return (m: string, rota: string, corpo?: unknown) => q.chamar(m, rota, corpo, ua); };
   const entrar = async (q: ReturnType<typeof jarro>) => q('POST', '/entrar', { email: G, senha: await derivarSenha(G, S2) }), perdido = jarro(), outro = jarro();
@@ -169,7 +187,7 @@ test('OS da loja vai para o técnico sem valores, e a execução volta inteira',
   assert.equal((await c('receber', { recebimento: { valor: 20001, forma: 'pix' } })).status, 400, 'desconta o que já recebeu');
   assert.equal((await c('check_out', { observacao: 'Cliente orientado' })).status, 200);
   const volta = async (vistos: object[] = []) => (await pdv('pedidos', { respostas: [], vistos })).corpo, r = await volta(), x = r.campo.find((q: any) => q.os === 'L1');
-  assert.deepEqual(r.recursos, ['campo']); assert.ok(r.tecnicos.includes('Rafael')); assert.ok(r.tipos.some((q: any) => q.chave === 'manutencao'));
+  assert.deepEqual(r.recursos, ['campo', 'aprovar']); assert.ok(r.tecnicos.includes('Rafael')); assert.ok(r.tipos.some((q: any) => q.chave === 'manutencao'));
   assert.deepEqual([x.status, x.tecnico, x.observacao, x.pecas.usadas.cam, x.pecas.extras[0].nome, x.recebimentos.length, x.recebimentos[0].valor], ['concluida', 'Rafael', 'Cliente orientado', 1000, 'Fonte 12 V', 1, 10000]);
   assert.ok(x.respostas.some((q: any) => q.rotulo === 'Serviço realizado' && q.valor === 'Feito')); assert.ok(x.checklist.some((q: any) => q.feito));
   assert.ok((await volta()).campo.some((q: any) => q.os === 'L1'), 'sem confirmação, vai de novo');

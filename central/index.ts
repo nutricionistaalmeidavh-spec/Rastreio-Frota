@@ -4,7 +4,11 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import cftv from '../nichos/cftv.json';
+import climatizacao from '../nichos/climatizacao.json';
+import eletrica from '../nichos/eletrica.json';
 import frete from '../nichos/frete.json';
+import informatica from '../nichos/informatica.json';
+import solar from '../nichos/solar.json';
 import { aplicarPersonalizacao, configSchema, personalizacaoSchema } from '../core/config.ts';
 import { diferenca, juntar } from '../core/juntar.ts';
 import { Nuvem } from './cloudflare.ts';
@@ -12,7 +16,7 @@ import { Falha } from './falha.ts';
 import { codigo, executar, lerPacote, PASSOS, trocarCodigo, type Cliente } from './publicar.ts';
 
 type Env = { DB: D1Database; ASSETS: Fetcher; CHAVE_COFRE?: string; CLOUDFLARE_API?: string; GATILHO_INSTALADOR?: string };
-const NICHOS: Record<string, any> = { cftv, frete }, BASE = '/api/owner/campo/montador', PLANOS = ['Essencial', 'Profissional', 'Empresarial', 'Demonstração'] as const;
+const NICHOS: Record<string, any> = { cftv, informatica, eletrica, climatizacao, solar, frete }, BASE = '/api/owner/campo/montador', PLANOS = ['Essencial', 'Profissional', 'Empresarial', 'Demonstração'] as const;
 const app = new Hono<{ Bindings: Env }>().basePath(BASE);
 type C = { env: Env };
 

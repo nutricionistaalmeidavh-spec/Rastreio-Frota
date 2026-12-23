@@ -1,0 +1,33 @@
+{
+  "nicho": "solar",
+  "marca": {"nome": "ArtiSys Campo", "cor": "#f5b301", "logo": null},
+  "rotulos": {"ordem": "OS", "ordens": "Ordens de serviço", "tecnico": "Técnico", "tecnicos": "Técnicos", "cliente": "Cliente", "clientes": "Clientes", "status": {"aberta": "Aberta", "agendada": "Agendada", "em_deslocamento": "A caminho", "em_atendimento": "Em atendimento", "concluida": "Concluída", "cancelada": "Cancelada"}},
+  "tiposServico": [
+    {"chave": "instalacao", "rotulo": "Instalação", "duracaoMin": 480},
+    {"chave": "manutencao", "rotulo": "Manutenção", "duracaoMin": 120},
+    {"chave": "limpeza", "rotulo": "Limpeza de módulos", "duracaoMin": 180},
+    {"chave": "vistoria", "rotulo": "Vistoria para projeto", "duracaoMin": 90}
+  ],
+  "campos": [
+    {"chave": "local_tipo", "rotulo": "Tipo de local", "tipo": "selecao", "opcoes": ["Residencial", "Comercial", "Condomínio", "Industrial"], "grupo": "Local"},
+    {"chave": "telhado", "rotulo": "Tipo de telhado", "tipo": "selecao", "opcoes": ["Cerâmico", "Fibrocimento", "Metálico", "Laje", "Solo"], "grupo": "Local", "tipos": ["instalacao", "vistoria"]},
+    {"chave": "qtd_modulos", "rotulo": "Quantidade de módulos", "tipo": "numero", "grupo": "Sistema", "obrigatorio": "concluir", "tipos": ["instalacao"]},
+    {"chave": "modulo", "rotulo": "Módulo (marca e potência)", "tipo": "texto", "grupo": "Sistema", "tipos": ["instalacao"]},
+    {"chave": "inversor", "rotulo": "Inversor (marca e modelo)", "tipo": "texto", "grupo": "Sistema", "tipos": ["instalacao", "manutencao"]},
+    {"chave": "serie_inversor", "rotulo": "Número de série do inversor", "tipo": "texto", "grupo": "Sistema", "tipos": ["instalacao", "manutencao"]},
+    {"chave": "tensao_strings", "rotulo": "Tensão das strings (V)", "tipo": "texto", "grupo": "Medições", "tipos": ["instalacao", "manutencao"]},
+    {"chave": "padrao", "rotulo": "Padrão de entrada", "tipo": "selecao", "opcoes": ["Monofásico", "Bifásico", "Trifásico"], "grupo": "Local", "tipos": ["vistoria", "instalacao"]},
+    {"chave": "defeito", "rotulo": "Defeito relatado", "tipo": "texto_longo", "grupo": "Atendimento", "obrigatorio": "criar", "tipos": ["manutencao"]},
+    {"chave": "servico_feito", "rotulo": "Serviço realizado", "tipo": "texto_longo", "grupo": "Atendimento", "obrigatorio": "concluir"}
+  ],
+  "checklist": [
+    {"chave": "epi_altura", "rotulo": "Cinto e linha de vida usados no telhado", "tipos": ["instalacao", "manutencao", "limpeza"], "obrigatorio": true},
+    {"chave": "fixacao", "rotulo": "Fixação e vedação do telhado conferidas", "tipos": ["instalacao"], "obrigatorio": true},
+    {"chave": "polaridade", "rotulo": "Polaridade e tensão das strings medidas antes de ligar", "tipos": ["instalacao"], "obrigatorio": true},
+    {"chave": "aterramento", "rotulo": "Aterramento e proteções conferidos", "tipos": ["instalacao"], "obrigatorio": true},
+    {"chave": "gerando", "rotulo": "Inversor gerando, sem alarme", "tipos": ["instalacao", "manutencao"], "obrigatorio": true},
+    {"chave": "monitoramento", "rotulo": "Monitoramento configurado no celular do cliente", "tipos": ["instalacao"], "obrigatorio": false},
+    {"chave": "limpeza", "rotulo": "Local limpo e organizado", "tipos": [], "obrigatorio": false}
+  ],
+  "conclusao": {"assinatura": "opcional", "fotosMinimas": 0}
+}

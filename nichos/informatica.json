@@ -1,0 +1,28 @@
+{
+  "nicho": "informatica",
+  "marca": {"nome": "ArtiSys Campo", "cor": "#f5b301", "logo": null},
+  "rotulos": {"ordem": "OS", "ordens": "Ordens de serviço", "tecnico": "Técnico", "tecnicos": "Técnicos", "cliente": "Cliente", "clientes": "Clientes", "status": {"aberta": "Aberta", "agendada": "Agendada", "em_deslocamento": "A caminho", "em_atendimento": "Em atendimento", "concluida": "Concluída", "cancelada": "Cancelada"}},
+  "tiposServico": [
+    {"chave": "manutencao", "rotulo": "Manutenção", "duracaoMin": 90},
+    {"chave": "instalacao", "rotulo": "Instalação", "duracaoMin": 120},
+    {"chave": "rede", "rotulo": "Rede e Wi-Fi", "duracaoMin": 150},
+    {"chave": "vistoria", "rotulo": "Visita e orçamento", "duracaoMin": 60}
+  ],
+  "campos": [
+    {"chave": "local_tipo", "rotulo": "Tipo de local", "tipo": "selecao", "opcoes": ["Residencial", "Comercial", "Condomínio", "Industrial"], "grupo": "Local"},
+    {"chave": "equipamento", "rotulo": "Equipamento (marca e modelo)", "tipo": "texto", "grupo": "Equipamento", "tipos": ["manutencao", "instalacao"]},
+    {"chave": "numero_serie", "rotulo": "Número de série", "tipo": "texto", "grupo": "Equipamento", "tipos": ["manutencao", "instalacao"]},
+    {"chave": "pontos_rede", "rotulo": "Pontos de rede instalados", "tipo": "numero", "grupo": "Rede", "obrigatorio": "concluir", "tipos": ["rede"]},
+    {"chave": "rede_wifi", "rotulo": "Nome da rede Wi-Fi", "tipo": "texto", "grupo": "Rede", "tipos": ["rede"]},
+    {"chave": "defeito", "rotulo": "Defeito relatado", "tipo": "texto_longo", "grupo": "Atendimento", "obrigatorio": "criar", "tipos": ["manutencao"]},
+    {"chave": "copia_dados", "rotulo": "Cópia dos dados feita antes", "tipo": "sim_nao", "grupo": "Atendimento", "tipos": ["manutencao"]},
+    {"chave": "servico_feito", "rotulo": "Serviço realizado", "tipo": "texto_longo", "grupo": "Atendimento", "obrigatorio": "concluir"}
+  ],
+  "checklist": [
+    {"chave": "teste_uso", "rotulo": "Equipamento ligado e testado com o cliente", "tipos": ["manutencao", "instalacao"], "obrigatorio": true},
+    {"chave": "teste_rede", "rotulo": "Todos os pontos e o Wi-Fi testados", "tipos": ["rede"], "obrigatorio": true},
+    {"chave": "dados", "rotulo": "Arquivos e programas do cliente conferidos", "tipos": ["manutencao"], "obrigatorio": false},
+    {"chave": "limpeza", "rotulo": "Local limpo e organizado", "tipos": [], "obrigatorio": false}
+  ],
+  "conclusao": {"assinatura": "opcional", "fotosMinimas": 0}
+}

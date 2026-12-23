@@ -8,7 +8,7 @@ import { CamposOS, mostrarValor } from './CamposOS.tsx';
 import { FormCliente } from './Clientes.tsx';
 import { Miniatura } from '../campo/Campo.tsx';
 
-export type Sessao = { usuario: { id: string; nome: string; email: string; perfil: 'admin' | 'tecnico'; ve_dinheiro?: number }; loja?: boolean; config: Config; revisaoConfig: number };
+export type Sessao = { usuario: { id: string; nome: string; email: string; perfil: 'admin' | 'tecnico'; ve_dinheiro?: number; aprova?: number }; loja?: boolean; config: Config; revisaoConfig: number };
 export const tipoDe = (c: Config, chave: string) => c.tiposServico.find((t) => t.chave === chave)?.rotulo ?? chave;
 /** OS que veio do PDV mostra o número da loja, para todo mundo falar do mesmo. */
 export const numeroDe = (o: any) => o.loja_numero ? `${o.loja_numero} da loja` : `#${o.numero}`;
