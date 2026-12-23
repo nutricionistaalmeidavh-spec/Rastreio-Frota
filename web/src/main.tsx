@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CalendarDays, ChartColumn, Clock, ChevronRight, TriangleAlert, Database, ClipboardList, Download, Ellipsis, House, LocateFixed, Map as MapaIcone, Navigation, KeyRound, LogOut, Users, UsersRound } from 'lucide-react';
+import { Bell, CalendarDays, ChartColumn, Clock, ChevronRight, TriangleAlert, Database, ClipboardList, Download, Ellipsis, House, LocateFixed, Map as MapaIcone, Navigation, KeyRound, LogOut, Store, Users, UsersRound } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/overpass';
 import './estilo.css';
@@ -18,6 +18,8 @@ import { Clientes } from './telas/Clientes.tsx';
 import { Entrar, Moldura, TrocarSenha } from './telas/Entrar.tsx';
 import { Dados } from './telas/Dados.tsx';
 import { Relatorios } from './telas/Relatorios.tsx';
+import { Loja } from './telas/Loja.tsx';
+import { Avisos } from './telas/Avisos.tsx';
 import { Equipe } from './telas/Equipe.tsx';
 import { DetalheOrdem, Linha, Ordens, type Sessao } from './telas/Ordens.tsx';
 import { Expediente } from './telas/Expediente.tsx';
@@ -69,14 +71,15 @@ function App() {
   const configurou = (config: Sessao['config'], revisaoConfig: number) => { setS({ ...s, config, revisaoConfig }); aplicarCor(config.marca.cor); document.title = config.marca.nome; };
   // "Meu dia" e "Rastreio" só ocupam o menu de quem administra se a pessoa também vai a campo.
   const atende = !adm || !!campo.pacote?.ordens.length || !!(s as any).celularConectado || /^\/(campo|rastreio)/.test(caminho);
-  const menu = (adm ? [['/', 'Início', House], ['/ordens', r.ordens, ClipboardList], ['/agenda', 'Agenda', CalendarDays], ...(comRastreio ? [['/mapa', 'Mapa', MapaIcone]] : []), ...(atende ? [['/campo', 'Meu dia', Navigation], ...(comRastreio ? [['/rastreio', 'Rastreio', LocateFixed]] : [])] : []), ['/clientes', r.clientes, UsersRound], ['/equipe', 'Equipe', Users], ['/relatorios', 'Relatórios', ChartColumn], ['/dados', 'Dados e suporte', Database], ...(comRastreio ? [['/expediente', 'Expediente', Clock]] : [])] : [['/campo', 'Meu dia', Navigation], ...(comRastreio ? [['/rastreio', 'Rastreio', LocateFixed]] : [])]) as [string, string, typeof House][];
+  const menu = (adm ? [['/', 'Início', House], ...(s.loja ? [['/loja', 'Loja', Store]] : []), ['/ordens', r.ordens, ClipboardList], ['/agenda', 'Agenda', CalendarDays], ...(comRastreio ? [['/mapa', 'Mapa', MapaIcone]] : []), ...(atende ? [['/campo', 'Meu dia', Navigation], ...(comRastreio ? [['/rastreio', 'Rastreio', LocateFixed]] : [])] : []), ['/clientes', r.clientes, UsersRound], ['/equipe', 'Equipe', Users], ['/relatorios', 'Relatórios', ChartColumn], ['/avisos', 'Avisos', Bell], ['/dados', 'Dados e suporte', Database], ...(comRastreio ? [['/expediente', 'Expediente', Clock]] : [])] : [['/campo', 'Meu dia', Navigation], ...(comRastreio ? [['/rastreio', 'Rastreio', LocateFixed]] : [])]) as [string, string, typeof House][];
   const noCelular = adm ? 4 : 9, aqui = (p: string) => p === '/' ? caminho === '/' : caminho.startsWith(p) || (!adm && p === '/campo' && caminho === '/');
   const sair = async () => { if (campo.fila.length && !window.confirm(`Há ${campo.fila.length} envios guardados neste celular. Eles só seguem quando você entrar de novo aqui. Sair mesmo assim?`)) return; try { await api('/sair', 'POST'); } catch (e) { if ((e as ErroApi).status !== 401) { window.alert('Conecte à internet para sair com segurança.'); return; } } setConta(false); parar(); esquecerVistos(); esquecerTelas(); await esquecerSessao(); navegar('/'); void abrir(); };
   const ordem = caminho.match(/^\/ordens\/([\w-]+)$/)?.[1];
   const visita = caminho.match(/^\/campo\/([\w-]+)$/)?.[1];
   const tela = visita ? <Atendimento key={visita} id={visita} config={configCampo} /> : caminho === '/campo' || (!adm && caminho !== '/rastreio') ? <MeuDia config={configCampo} /> : caminho === '/rastreio' ? <MeuRastreio /> : caminho === '/mapa' ? <Mapa />
     : ordem ? <DetalheOrdem key={ordem} s={s} id={ordem} /> : caminho === '/' ? <Inicio s={s} /> : caminho === '/ordens' ? <Ordens s={s} /> : caminho === '/agenda' ? <Agenda s={s} />
-    : caminho === '/relatorios' ? <Relatorios s={s} /> : caminho === '/dados' ? <Dados s={s} />
+    : caminho === '/relatorios' ? <Relatorios s={s} /> : caminho === '/dados' ? <Dados s={s} mudouLoja={() => void abrir()} />
+    : s.loja && caminho.startsWith('/loja') ? <Loja caminho={caminho} /> : adm && caminho === '/avisos' ? <Avisos />
     : adm && caminho === '/clientes' ? <Clientes s={s} /> : adm && caminho === '/equipe' ? <Equipe s={s} />
     : adm && comRastreio && caminho === '/expediente' ? <Expediente key={s.revisaoConfig} s={s} mudou={configurou} />
     : <Vazio titulo="Página não encontrada"><Botao onClick={() => navegar('/')}>Ir para o início</Botao></Vazio>;

@@ -10,6 +10,8 @@ import { enviarSinal } from './central.ts';
 import { entradaSuporte, entrega } from './rotas/entrega.ts';
 import { gps, limpar, rastreio } from './rotas/rastreio.ts';
 import { ordens } from './rotas/ordens.ts';
+import { loja, pdv } from './rotas/loja.ts';
+import { rotinaAvisos } from './avisos.ts';
 
 const app = new Hono<Ctx>();
 
@@ -23,6 +25,9 @@ app.notFound((c) => c.json({ erro: 'Endereço não encontrado.' }, 404));
 // Vem antes da checagem de origem e de sessão: quem chama é o app Traccar Client.
 app.use('/api/gps', bodyLimit({ maxSize: 200_000, onError: () => { throw new Falha(413, 'Envio grande demais.'); } }));
 app.route('/api', gps);
+// O PDV da loja também não é navegador: entra com a chave dele.
+app.use('/api/pdv/*', bodyLimit({ maxSize: 700_000, onError: () => { throw new Falha(413, 'Envio grande demais.'); } }));
+app.route('/api', pdv);
 
 app.use('/api/*', async (c, next) => {
   // Alterações só a partir do próprio site (o cookie também é SameSite=Strict).
@@ -65,6 +70,7 @@ app.put('/api/expediente', soAdmin, async (c) => {
   if (!r!.meta.changes) throw REVISAO();
   const n = await lerConfig(db); return c.json({ config: semIcone(n.config), revisaoConfig: n.revisao });
 });
+app.route('/api', loja);
 app.route('/api', entrega);
 app.route('/api', campo);
 app.route('/api', rastreio);
@@ -76,6 +82,7 @@ app.route('/api', equipe);
 async function rotina(env: Env, quando: Date) {
   const tentar = async (nome: string, f: () => Promise<unknown>) => { try { await f(); } catch (e) { console.error(JSON.stringify({ nivel: 'erro', rotina: nome, mensagem: (e as Error).message })); } };
   if (quando.getUTCHours() === 6) await tentar('limpeza', () => limpar(env));
+  await tentar('avisos', () => rotinaAvisos(env, quando));
   await tentar('central', () => enviarSinal(env));
 }
 

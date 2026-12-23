@@ -3,6 +3,7 @@ import { Copy, Download, Upload } from 'lucide-react';
 import { api, quandoFoi, useDados } from '../api.ts';
 import { baixar, lerCsv, montarCsv, textoDoArquivo } from '../csv.ts';
 import { Alerta, Arquivo, Botao, Carregando, Campo, Dialogo, feito, Info, useEnvio } from '../ui.tsx';
+import { LigarPdv } from './Loja.tsx';
 import type { Sessao } from './Ordens.tsx';
 
 const COLUNAS = [['nome', 'Nome', /^(nome|cliente|raz[aã]o)/i], ['telefone', 'Telefone', /tel|fone|cel|whats/i], ['documento', 'CPF ou CNPJ', /cpf|cnpj|doc/i], ['email', 'E-mail', /mail/i], ['endereco', 'Endereço', /ender|rua|logradouro/i], ['cidade', 'Cidade', /cidade|munic/i], ['referencia', 'Referência', /refer/i], ['observacao', 'Observações', /obs|nota/i]] as const;
@@ -39,7 +40,7 @@ function Importar({ s, aoFechar }: { s: Sessao; aoFechar: () => void }) {
   </div></Dialogo>;
 }
 
-export function Dados({ s }: { s: Sessao }) {
+export function Dados({ s, mudouLoja }: { s: Sessao; mudouLoja: () => void }) {
   const [imp, setImp] = useState(false), bk = useDados('/backup'), sup = useDados<any[]>('/suporte'), cen = useDados('/central'), [horas, setHoras] = useState(24), [link, setLink] = useState<{ link: string; expira_em: string } | null>(null), [copiado, setCopiado] = useState(false), [chave, setChave] = useState(''), ehSuporte = !!(s.usuario as any).suporte;
   const exp = useEnvio(async () => { const l: any[] = []; let d: number | null = 0; while (d !== null) { const p: any = await api(`/exportar/clientes?depois=${d}`); l.push(...p.itens); d = p.proximo; } baixar('clientes.csv', montarCsv(['Nome', 'Telefone', 'CPF ou CNPJ', 'E-mail', 'Endereço', 'Cidade', 'Referência', 'Observações', 'Local', 'Situação'], l.map((x) => [x.nome, x.telefone, x.documento, x.email, x.endereco, x.cidade, x.referencia, x.observacao, x.apelido, x.ativo ? 'Ativo' : 'Arquivado']))); });
   const fazer = useEnvio(async () => { let r = await api('/backup', 'POST', {}); while (!r.pronto) r = await api('/backup', 'POST', { continuar: true }); await bk.recarregar(); feito('Cópia pronta'); });
@@ -50,6 +51,7 @@ export function Dados({ s }: { s: Sessao }) {
   return <>
     <header className="topo"><h1>Dados e suporte</h1></header>
     <div className="colunas">
+      {!!s.usuario.ve_dinheiro && !ehSuporte && <LigarPdv mudou={mudouLoja} />}
       <section className="cartao"><h2 className="com-info">{s.config.rotulos.clientes}<Info sobre="importar e exportar">Traga a lista que você já tem ou leve a atual para uma planilha. As ordens saem na tela Relatórios.</Info></h2>{exp.erro && <Alerta>{exp.erro.message}</Alerta>}<div className="barra"><Botao tipo="leve" onClick={() => setImp(true)}><Upload size={16} />Importar</Botao><Botao tipo="leve" ocupado={exp.ocupado} disabled={ehSuporte} onClick={() => exp.submeter()}><Download size={16} />Exportar</Botao></div></section>
       <section className="cartao"><h2 className="com-info">Cópia dos dados<Info sobre="a cópia dos dados">Faça quando quiser, baixe e guarde fora daqui. Fotos e histórico de posições não entram. As 14 mais recentes ficam guardadas.</Info></h2>{!bk.dados ? (bk.erro ? <Alerta>{bk.erro}</Alerta> : <Carregando />) : !bk.dados.ativo ? <p>A cópia precisa do armazenamento de arquivos, que não está ativo neste sistema.</p> : <>
         <p>{bk.dados.lista[0] ? <>Última: <strong>{quandoFoi(bk.dados.lista[0].em)}</strong> ({tamanho(bk.dados.lista[0].bytes)})</> : 'Nenhuma cópia ainda.'}</p>{(fazer.erro ?? baixarBk.erro) && <Alerta>{(fazer.erro ?? baixarBk.erro)!.message}</Alerta>}

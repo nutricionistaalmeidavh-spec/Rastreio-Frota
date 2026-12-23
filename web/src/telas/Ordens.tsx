@@ -8,7 +8,7 @@ import { CamposOS, mostrarValor } from './CamposOS.tsx';
 import { FormCliente } from './Clientes.tsx';
 import { Miniatura } from '../campo/Campo.tsx';
 
-export type Sessao = { usuario: { id: string; nome: string; email: string; perfil: 'admin' | 'tecnico' }; config: Config; revisaoConfig: number };
+export type Sessao = { usuario: { id: string; nome: string; email: string; perfil: 'admin' | 'tecnico'; ve_dinheiro?: number }; loja?: boolean; config: Config; revisaoConfig: number };
 export const tipoDe = (c: Config, chave: string) => c.tiposServico.find((t) => t.chave === chave)?.rotulo ?? chave;
 export const responsavel = (o: any) => o.tecnico ?? o.equipe ?? 'Sem responsável';
 /** Quem já está atendendo não está mais atrasado. */
